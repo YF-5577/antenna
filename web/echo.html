@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>回波</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #f7f4ee;
+      --card: #fffdf9;
+      --accent: #9a3412;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 1280px;
+      padding: 28px 20px 48px;
+      font: 16px/1.5 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav { display: flex; gap: 18px; margin: 0 0 18px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a.here { color: var(--ink); font-weight: 650; border-bottom: 2px solid var(--accent); }
+    h1 { font-size: 28px; font-weight: 650; margin: 0 0 6px; }
+    p.lead { margin: 0 0 22px; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .stage {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+      align-items: stretch;
+      margin-bottom: 16px;
+    }
+    .stage .panel { margin-bottom: 0; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+    .controls { display: grid; gap: 16px; }
+    .readout { display: grid; gap: 14px; margin-top: 18px; }
+    .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
+    .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .readout span { color: var(--muted); font-size: 13px; }
+    canvas { width: 100%; height: 360px; display: block; }
+    .error { color: var(--accent); min-height: 1.4em; margin: 8px 0 0; }
+    .notes { margin: 0; padding-left: 1.2em; }
+    .notes li { margin: 6px 0; }
+    #formula { margin: 14px 0 0; color: var(--muted); }
+    @media (max-width: 800px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">总览</a>
+    <a href="/line">一条线</a>
+    <a href="/plane">一个面</a>
+    <a class="here" href="/echo">回波</a>
+    <a href="/speed">速度</a>
+  </nav>
+  <h1>回波</h1>
+  <p class="lead">16 块的波已经在空中加完。接收机只拿到一路信号，每个时刻两个数：I 和 Q。波形越密，目标越远。</p>
+
+  <div class="stage">
+    <section class="panel">
+      <div class="controls">
+        <div>
+          <label for="range">距离 <b id="range-label">150 m</b></label>
+          <input id="range" type="range" min="0" max="3000" step="10" value="150">
+        </div>
+        <div>
+          <label for="amplitude">幅度 <b id="amplitude-label">1.00</b></label>
+          <input id="amplitude" type="range" min="0" max="1" step="0.01" value="1">
+        </div>
+      </div>
+      <div class="readout">
+        <div><b id="delay">—</b><span>晚到</span></div>
+        <div><b id="beat">—</b><span>拍频</span></div>
+      </div>
+      <p class="error" id="message"></p>
+    </section>
+    <section class="panel">
+      <canvas id="plot" width="720" height="360"></canvas>
+      <p class="lead" id="legend" style="margin: 10px 0 0">黑线是 I，蓝线是 Q。横轴是时间。两条线抖得越快，拍频越高，目标越远。</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <ul class="notes">
+      <li><b>这一路 I、Q</b>：接收机里的波形，跟着时间走。表里每块天线的 I、Q 是相位，不跟着时间走。</li>
+      <li><b>晚到</b>：电波打到目标再回来，多走了两倍距离。晚到 = 2 × 距离 / 光速。</li>
+      <li><b>拍频</b>：发射的是一条频率往上扫的波。回波晚到一点，和正在发射的波对不上，差出一个稳定的频率。拍频 = (20 MHz / 30 µs) × 晚到。</li>
+      <li><b>幅度</b>：这一路有多强。目标在主瓣里，幅度大；在副瓣里，幅度小。幅度不改变快慢，所以不改变距离。</li>
+    </ul>
+    <p id="formula"></p>
+  </section>
+
+  <script>
+    const range = document.querySelector("#range");
+    const amplitude = document.querySelector("#amplitude");
+    const rangeLabel = document.querySelector("#range-label");
+    const amplitudeLabel = document.querySelector("#amplitude-label");
+    const message = document.querySelector("#message");
+
+    function fmt(value, digits) {
+      return Number(value).toFixed(digits);
+    }
+
+    function showCommand() {
+      rangeLabel.textContent = fmt(range.value, 0) + " m";
+      amplitudeLabel.textContent = fmt(amplitude.value, 2);
+    }
+
+    async function load() {
+      showCommand();
+      const response = await fetch("/api/echo?" + new URLSearchParams({
+        range_m: range.value,
+        amplitude: amplitude.value,
+      }));
+      const body = await response.json();
+      if (!response.ok) {
+        message.textContent = body.detail || "请求失败";
+        return;
+      }
+      message.textContent = "";
+      document.querySelector("#delay").textContent = fmt(body.delay_s * 1e6, 2) + " µs";
+      document.querySelector("#beat").textContent = fmt(body.beat_hz / 1e3, 1) + " kHz";
+      document.querySelector("#formula").textContent =
+        `晚到 = 2 × ${fmt(body.range_m, 0)} m / 3×10⁸ = ${fmt(body.delay_s * 1e6, 3)} µs。`
+        + `拍频 = (20 MHz / 30 µs) × 晚到 = ${fmt(body.beat_hz / 1e3, 1)} kHz。`
+        + "I = 幅度 × cos(2π × 拍频 × 时间)，Q = 幅度 × sin(2π × 拍频 × 时间)。";
+      draw(body);
+    }
+
+    function draw(body) {
+      const canvas = document.querySelector("#plot");
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = 360;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const left = 48, right = 16, top = 16, bottom = 32;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const t0 = body.time_us[0];
+      const t1 = body.time_us[body.time_us.length - 1];
+      const xOf = (time) => left + ((time - t0) / Math.max(t1 - t0, 1e-9)) * plotW;
+      const yOf = (value) => top + ((1 - value) / 2) * plotH;
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "12px sans-serif";
+      for (const value of [1, 0, -1]) {
+        const y = yOf(value);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(width - right, y);
+        ctx.stroke();
+        ctx.fillText(value, 8, y + 4);
+      }
+      const marks = 4;
+      for (let index = 0; index <= marks; index += 1) {
+        const time = t0 + (t1 - t0) * index / marks;
+        ctx.fillText(fmt(time, 1) + " µs", xOf(time) - 18, height - 8);
+      }
+      stroke(ctx, body.time_us, body.i, xOf, yOf, "#1c1915");
+      stroke(ctx, body.time_us, body.q, xOf, yOf, "#1d4e89");
+    }
+
+    function stroke(ctx, times, values, xOf, yOf, color) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      times.forEach((time, index) => {
+        const x = xOf(time);
+        const y = yOf(values[index]);
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    let queued = false;
+    let busy = false;
+
+    async function refresh() {
+      showCommand();
+      queued = true;
+      if (busy) return;
+      busy = true;
+      while (queued) {
+        queued = false;
+        await load();
+      }
+      busy = false;
+    }
+
+    range.addEventListener("input", refresh);
+    amplitude.addEventListener("input", refresh);
+    refresh();
+  </script>
+</body>
+</html>

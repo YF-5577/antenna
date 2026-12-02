@@ -14,9 +14,11 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from beam.echo import from_range
 from beam.pattern import cut, element_weights
 from beam.phase import from_angle
-from beam.plane import from_plane
+from beam.plane import cut_plane, from_plane, plane_weights
+from beam.speed import from_speed
 
 app = FastAPI(title="相控阵指向")
 _WEB = Path(__file__).resolve().parent / "web"
@@ -38,6 +40,16 @@ def line() -> FileResponse:
 @app.get("/plane")
 def plane_page() -> FileResponse:
     return FileResponse(_WEB / "plane.html")
+
+
+@app.get("/echo")
+def echo_page() -> FileResponse:
+    return FileResponse(_WEB / "echo.html")
+
+
+@app.get("/speed")
+def speed_page() -> FileResponse:
+    return FileResponse(_WEB / "speed.html")
 
 
 @app.get("/api/beam")
@@ -71,17 +83,68 @@ def beam(theta: float, end: float = 1.0) -> dict:
 
 
 @app.get("/api/plane")
-def plane(az: float, el: float) -> dict:
+def plane(az: float, el: float, end: float = 1.0) -> dict:
     try:
         grid = from_plane(az, el)
+        amplitudes = plane_weights(end)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    pattern = cut_plane(grid.code, amplitudes)
     return {
         "az_deg": grid.az_deg,
         "el_deg": grid.el_deg,
         "delta_az_deg": grid.delta_az_deg,
         "delta_el_deg": grid.delta_el_deg,
+        "end": end,
         "ideal_deg": [[round(value, 2) for value in row] for row in grid.ideal_deg],
         "code": [list(row) for row in grid.code],
         "quant_deg": [[round(value, 2) for value in row] for row in grid.quant_deg],
+        "amplitude": [[round(value, 2) for value in row] for row in amplitudes],
+        "peak_az_deg": pattern.peak_az_deg,
+        "peak_el_deg": pattern.peak_el_deg,
+        "beamwidth_az_deg": pattern.beamwidth_az_deg,
+        "beamwidth_el_deg": pattern.beamwidth_el_deg,
+        "sidelobe_db": pattern.sidelobe_db,
+        "sidelobe_az_deg": pattern.sidelobe_az_deg,
+        "sidelobe_el_deg": pattern.sidelobe_el_deg,
+        "angle_deg": list(pattern.az_deg),
+        "db": [[round(value, 1) for value in row] for row in pattern.db],
+    }
+
+
+@app.get("/api/echo")
+def echo(range_m: float, amplitude: float = 1.0) -> dict:
+    try:
+        wave = from_range(range_m, amplitude)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "range_m": wave.range_m,
+        "amplitude": wave.amplitude,
+        "delay_s": wave.delay_s,
+        "beat_hz": wave.beat_hz,
+        "time_us": [round(value * 1e6, 4) for value in wave.time_s],
+        "i": [round(value, 4) for value in wave.i],
+        "q": [round(value, 4) for value in wave.q],
+    }
+
+
+@app.get("/api/speed")
+def speed(speed_m_s: float) -> dict:
+    try:
+        pair = from_speed(speed_m_s)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "speed_m_s": pair.speed_m_s,
+        "doppler_hz": pair.doppler_hz,
+        "phase_deg": pair.phase_deg,
+        "beat_hz": pair.beat_hz,
+        "pri_us": pair.pri_s * 1e6,
+        "wavelength_mm": pair.wavelength_m * 1000.0,
+        "time_us": [round(value * 1e6, 4) for value in pair.time_s],
+        "i0": [round(value, 4) for value in pair.i0],
+        "q0": [round(value, 4) for value in pair.q0],
+        "i1": [round(value, 4) for value in pair.i1],
+        "q1": [round(value, 4) for value in pair.q1],
     }
