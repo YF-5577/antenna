@@ -16,6 +16,7 @@ from beam.echo import SPEED_M_S, from_range
 
 CARRIER_HZ = 10.5e9
 PRI_S = 167e-6
+N_CHIRPS = 32
 RANGE_M = 150.0
 _MIN_SPEED = -40.0
 _MAX_SPEED = 40.0
@@ -34,6 +35,7 @@ class Speed:
     q0: tuple[float, ...]
     i1: tuple[float, ...]
     q1: tuple[float, ...]
+    frame_phase_deg: tuple[float, ...]
 
 
 def from_speed(speed_m_s: float) -> Speed:
@@ -49,6 +51,7 @@ def from_speed(speed_m_s: float) -> Speed:
     sine = math.sin(math.radians(phase))
     i1 = tuple(eye * cosine - queue * sine for eye, queue in zip(echo.i, echo.q))
     q1 = tuple(eye * sine + queue * cosine for eye, queue in zip(echo.i, echo.q))
+    frame = tuple(index * phase for index in range(N_CHIRPS))
     return Speed(
         speed_m_s=speed,
         doppler_hz=doppler,
@@ -61,4 +64,5 @@ def from_speed(speed_m_s: float) -> Speed:
         q0=echo.q,
         i1=i1,
         q1=q1,
+        frame_phase_deg=frame,
     )

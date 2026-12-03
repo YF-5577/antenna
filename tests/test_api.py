@@ -92,6 +92,10 @@ def test_speed_page_shifts_the_next_chirp():
     page = client.get("/speed")
     assert page.status_code == 200
     assert "速度" in page.text
+    assert "第 1 次发射" in page.text
+    assert "第 2 次发射" in page.text
+    assert 'id="phasor"' in page.text
+    assert 'id="now"' not in page.text
     response = client.get("/api/speed", params={"speed_m_s": 20})
     assert response.status_code == 200
     body = response.json()
@@ -110,6 +114,15 @@ def test_speed_page_shifts_the_next_chirp():
     assert abs(rotated_i - body["i1"][10]) < 1e-3
     assert abs(rotated_q - body["q1"][10]) < 1e-3
     assert abs(body["beat_hz"] - (20e6 / 30e-6) * 1e-6) < 1
+    assert len(body["frame_phase_deg"]) == 32
+    assert body["frame_phase_deg"][0] == 0
+    assert abs(body["frame_phase_deg"][1] - body["phase_deg"]) < 0.05
+    assert abs(body["frame_phase_deg"][31] - body["phase_deg"] * 31) < 0.5
+    assert "一帧 32 次" in page.text
+    assert 'id="stairs"' in page.text
+    assert "第 32 次" in page.text
+    assert "f = 2 × 速度" in page.text
+    assert "v = f × λ / 2" in page.text
 
 
 def test_angle_past_endfire_is_rejected():

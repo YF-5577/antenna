@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>检测</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #f7f4ee;
+      --card: #fffdf9;
+      --accent: #9a3412;
+      --ok: #1d4e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 1280px;
+      padding: 28px 20px 48px;
+      font: 16px/1.5 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a.here { color: var(--ink); font-weight: 650; border-bottom: 2px solid var(--accent); }
+    h1 { font-size: 28px; font-weight: 650; margin: 0 0 6px; }
+    p.lead { margin: 0 0 22px; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .stage {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+      align-items: stretch;
+      margin-bottom: 16px;
+    }
+    .stage .panel { margin-bottom: 0; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+    .controls { display: grid; gap: 16px; }
+    .readout { display: grid; gap: 14px; margin-top: 18px; }
+    .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
+    .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .readout span { color: var(--muted); font-size: 13px; }
+  .verdict.ok { color: var(--ok); }
+    .verdict.no { color: var(--accent); }
+    canvas { width: 100%; height: 360px; display: block; }
+    .legend { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+    .error { color: var(--accent); min-height: 1.4em; margin: 8px 0 0; }
+    .notes { margin: 0; padding-left: 1.2em; }
+    .notes li { margin: 6px 0; }
+    #formula { margin: 14px 0 0; color: var(--muted); }
+    @media (max-width: 800px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">总览</a>
+    <a href="/line">一条线</a>
+    <a href="/plane">一个面</a>
+    <a href="/echo">回波</a>
+    <a href="/speed">速度</a>
+    <a class="here" href="/cfar">检测</a>
+    <a href="/chain">串联</a>
+  </nav>
+  <h1>检测</h1>
+  <p class="lead">距离、速度算完之后，每一格有一个强度。CFAR 用旁边的噪声定门限，中间格过线才算有目标。</p>
+
+  <div class="stage">
+    <section class="panel">
+      <div class="controls">
+        <div>
+          <label for="noise">噪声 <b id="noise-label">0.50</b></label>
+          <input id="noise" type="range" min="0" max="2" step="0.05" value="0.5">
+        </div>
+        <div>
+          <label for="target">中间格目标强度 <b id="target-label">3.00</b></label>
+          <input id="target" type="range" min="0" max="5" step="0.1" value="3">
+        </div>
+        <div>
+          <label for="k">倍数 k <b id="k-label">3.00</b></label>
+          <input id="k" type="range" min="1" max="6" step="0.1" value="3">
+        </div>
+      </div>
+      <div class="readout">
+        <div><b id="noise-est">—</b><span>旁边平均噪声</span></div>
+        <div><b id="threshold">—</b><span>门限</span></div>
+        <div><b id="cut-power">—</b><span>中间格强度</span></div>
+        <div><b id="verdict" class="verdict">—</b><span>判决</span></div>
+      </div>
+      <p class="error" id="message"></p>
+    </section>
+    <section class="panel">
+      <canvas id="plot" width="720" height="360"></canvas>
+      <p class="legend">横轴是第几格，纵轴是强度。第 8 格待检。橙色横线是门限。绿框 = 报目标，红框 = 不报。</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <ul class="notes">
+      <li><b>旁边平均噪声</b>：去掉中间一格和左右各 1 格保护格，剩下格子的强度平均。</li>
+      <li><b>门限</b>：k × 旁边平均。噪声大的区域，门限自动抬高。</li>
+      <li><b>判决</b>：中间格强度 &gt; 门限 → 有目标；否则当噪声。</li>
+      <li><b>目标强度 = 0</b>：当中间没有目标，试把 k 调低，看会不会虚警。</li>
+    </ul>
+    <p id="formula"></p>
+  </section>
+
+  <script>
+    const noise = document.querySelector("#noise");
+    const target = document.querySelector("#target");
+    const k = document.querySelector("#k");
+    const message = document.querySelector("#message");
+
+    function fmt(value, digits) {
+      return Number(value).toFixed(digits);
+    }
+
+    function showCommand() {
+      document.querySelector("#noise-label").textContent = fmt(noise.value, 2);
+      document.querySelector("#target-label").textContent = fmt(target.value, 2);
+      document.querySelector("#k-label").textContent = fmt(k.value, 2);
+    }
+
+    async function load() {
+      showCommand();
+      const response = await fetch("/api/cfar?" + new URLSearchParams({
+        noise: noise.value,
+        k: k.value,
+        target: target.value,
+      }));
+      const body = await response.json();
+      if (!response.ok) {
+        message.textContent = body.detail || "请求失败";
+        return;
+      }
+      message.textContent = "";
+      document.querySelector("#noise-est").textContent = fmt(body.noise_est, 2);
+      document.querySelector("#threshold").textContent = fmt(body.threshold, 2);
+      document.querySelector("#cut-power").textContent = fmt(body.power[body.cut_index], 2);
+      const verdict = document.querySelector("#verdict");
+      if (body.detected) {
+        verdict.textContent = "有目标";
+        verdict.className = "verdict ok";
+      } else {
+        verdict.textContent = "无目标";
+        verdict.className = "verdict no";
+      }
+      document.querySelector("#formula").textContent =
+        `门限 = ${fmt(body.k, 1)} × ${fmt(body.noise_est, 2)} = ${fmt(body.threshold, 2)}。`
+        + `中间格 ${fmt(body.power[body.cut_index], 2)} ${body.detected ? ">" : "≤"} ${fmt(body.threshold, 2)} → ${body.detected ? "有目标" : "无目标"}。`;
+      draw(body);
+    }
+
+    function draw(body) {
+      const canvas = document.querySelector("#plot");
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = 360;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const left = 44, right = 16, top = 20, bottom = 36;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const base = top + plotH;
+      const maxPower = Math.max(...body.power, body.threshold, 0.1) * 1.15;
+      const gap = 4;
+      const barW = (plotW - gap * (body.power.length - 1)) / body.power.length;
+      const yOf = (value) => base - (value / maxPower) * plotH;
+      const thresholdY = yOf(body.threshold);
+      const ticks = [0, maxPower * 0.5, maxPower];
+
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "12px sans-serif";
+      ticks.forEach((value) => {
+        const y = yOf(value);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(width - right, y);
+        ctx.stroke();
+        ctx.fillText(fmt(value, value >= 10 ? 0 : 1), 6, y + 4);
+      });
+      ctx.beginPath();
+      ctx.moveTo(left, top);
+      ctx.lineTo(left, base);
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(12, top + plotH / 2);
+      ctx.rotate(-Math.PI / 2);
+      ctx.fillText("强度", 0, 0);
+      ctx.restore();
+      ctx.strokeStyle = "#9a3412";
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.moveTo(left, thresholdY);
+      ctx.lineTo(width - right, thresholdY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.fillStyle = "#9a3412";
+      ctx.fillText("门限 " + fmt(body.threshold, 2), width - right - 72, thresholdY - 6);
+
+      body.power.forEach((value, index) => {
+        const x = left + index * (barW + gap);
+        const y = yOf(value);
+        const isCut = index === body.cut_index;
+        ctx.fillStyle = isCut ? "#1d4e89" : "#c8ccd4";
+        ctx.fillRect(x, y, barW, base - y);
+        if (isCut) {
+          ctx.strokeStyle = body.detected ? "#1d4e89" : "#9a3412";
+          ctx.lineWidth = 2;
+          ctx.strokeRect(x - 2, top, barW + 4, plotH);
+        }
+      });
+      ctx.fillStyle = "#5c564c";
+      ctx.fillText(String(body.cut_index + 1), left + body.cut_index * (barW + gap) + barW / 2 - 4, height - 8);
+    }
+
+    let queued = false;
+    let busy = false;
+
+    async function refresh() {
+      showCommand();
+      queued = true;
+      if (busy) return;
+      busy = true;
+      while (queued) {
+        queued = false;
+        await load();
+      }
+      busy = false;
+    }
+
+    noise.addEventListener("input", refresh);
+    target.addEventListener("input", refresh);
+    k.addEventListener("input", refresh);
+    refresh();
+  </script>
+</body>
+</html>

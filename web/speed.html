@@ -49,15 +49,26 @@
     .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
     .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
     .readout span { color: var(--muted); font-size: 13px; }
-    .plots { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .plots h2 { margin: 0 0 8px; font-size: 16px; font-weight: 650; }
-    canvas { width: 100%; height: 280px; display: block; }
+    canvas { width: 100%; display: block; }
+    #phasor { height: 360px; }
+    #stairs { height: 200px; margin-top: 0; }
+    .steps-readout {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 24px;
+      margin-top: 12px;
+      font-size: 14px;
+      color: var(--muted);
+    }
+    .steps-readout b { color: var(--ink); font-size: 16px; }
+    h2.section { margin: 0 0 8px; font-size: 18px; font-weight: 650; }
+    .legend { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
     .error { color: var(--accent); min-height: 1.4em; margin: 8px 0 0; }
     .notes { margin: 0; padding-left: 1.2em; }
     .notes li { margin: 6px 0; }
     #formula { margin: 14px 0 0; color: var(--muted); }
     @media (max-width: 800px) {
-      .stage, .plots { grid-template-columns: 1fr; }
+      .stage { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -67,47 +78,57 @@
     <a href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
-    <a class="here" href="/speed">速度</a>
+    <a href="/speed" class="here">速度</a>
+    <a href="/cfar">检测</a>
+    <a href="/chain">串联</a>
   </nav>
   <h1>速度</h1>
-  <p class="lead">目标还在 150 m。两次发射的波形一样密。下一次的 I、Q 整体多转一个角度，这个角度就是速度。</p>
+  <p class="lead">上面用两次发射讲原理。下面是一帧里连续 32 次，角度连成一条线。</p>
 
   <div class="stage">
     <section class="panel">
       <div class="controls">
         <div>
-          <label for="speed">速度 <b id="speed-label">20 m/s</b></label>
-          <input id="speed" type="range" min="-40" max="40" step="1" value="20">
+          <label for="speed">速度 <b id="speed-label">0 m/s 不动</b></label>
+          <input id="speed" type="range" min="-40" max="40" step="1" value="0">
         </div>
       </div>
       <div class="readout">
         <div><b id="doppler">—</b><span>多普勒</span></div>
         <div><b id="phase">—</b><span>多转角度</span></div>
-        <div><b id="beat">—</b><span>拍频</span></div>
+        <div><b id="start0">—</b><span>第 1 次起点 I / Q</span></div>
+        <div><b id="start1">—</b><span>第 2 次起点 I / Q</span></div>
       </div>
       <p class="error" id="message"></p>
     </section>
     <section class="panel">
-      <div class="plots">
-        <div>
-          <h2>这一次</h2>
-          <canvas id="now" width="480" height="280"></canvas>
-        </div>
-        <div>
-          <h2>下一次</h2>
-          <canvas id="next" width="480" height="280"></canvas>
-        </div>
-      </div>
-      <p class="lead" id="legend" style="margin: 10px 0 0">黑线是 I，蓝线是 Q。两边的疏密相同。下一次的起点转过的角度写在左边。</p>
+      <canvas id="phasor" width="720" height="360"></canvas>
+      <p class="legend">棕色箭头：第 1 次发射收到的起点。蓝色箭头：隔 167 µs 后第 2 次收到的起点。两箭头夹角就是多转角度。</p>
     </section>
   </div>
 
+  <section class="panel" style="margin-bottom: 16px">
+    <h2 class="section">一帧 32 次</h2>
+    <p class="legend" style="margin-bottom: 10px">32 根竖条 = 连发 32 次。条从左到右是第 1 次到第 32 次；条越高，开头累计角度越大。速度 0 时全是矮条。</p>
+    <canvas id="stairs" width="720" height="200"></canvas>
+    <div class="steps-readout">
+      <span>第 1 次累计 <b id="deg1">—</b></span>
+      <span>第 2 次累计 <b id="deg2">—</b></span>
+      <span>第 16 次累计 <b id="deg16">—</b></span>
+      <span>第 32 次累计 <b id="deg32">—</b></span>
+    </div>
+  </section>
+
   <section class="panel">
     <ul class="notes">
-      <li><b>拍频</b>：还是 150 m 那个数。速度不改变波形疏密。</li>
-      <li><b>多普勒</b>：载频 10.5 GHz，波长约 28.57 mm。多普勒 = 2 × 速度 / 波长。正速度是靠近。</li>
-      <li><b>多转角度</b>：两次发射隔 167 µs。角度 = 多普勒 × 167 µs × 360°。下一次的 I、Q 用这个角度当起点。</li>
-      <li><b>这一次</b>：起点 I = 1，Q = 0。速度是 0 时，下一次和这一次重合。</li>
+      <li><b>第 1 次发射</b>：目标还在 150 m。起点总是 I = 1.00，Q = 0.00。</li>
+      <li><b>第 2 次发射</b>：再过 167 µs 又发一次。目标动了，起点转过一个角。</li>
+      <li><b>波长</b>：λ = 3×10⁸ / 10.5 GHz = 28.57 mm。这是载波波长，不是回波页的拍频。</li>
+      <li><b>多普勒</b>：f = 2 × 速度 / λ。含义：一秒里来回路程变 2v 米，每少 λ 米，载波相位多转 1 圈。靠近时 f 为正。</li>
+      <li><b>多转角度</b>：两次发射隔 167 µs。角度 = f × 167 µs × 360°。也等于：167 µs 走近的距离 × 2 ÷ 28.57 mm × 360°。</li>
+      <li><b>反推速度</b>：v = f × λ / 2。已知两次起点 (I, Q)，先算夹角 → f = 角度 / 360° / 167 µs，再代入上式。</li>
+      <li><b>起点 I、Q</b>：角度 θ 时，I = cos(θ)，Q = sin(θ)。</li>
+      <li><b>一帧 32 次</b>：每次多转同样一个角，32 根条一排排变高，就是真机一帧。</li>
     </ul>
     <p id="formula"></p>
   </section>
@@ -138,65 +159,146 @@
         return;
       }
       message.textContent = "";
-      document.querySelector("#doppler").textContent = fmt(body.doppler_hz, 0) + " Hz";
+      document.querySelector("#doppler").textContent = fmt(body.doppler_hz, 1) + " Hz";
       document.querySelector("#phase").textContent = fmt(body.phase_deg, 1) + "°";
-      document.querySelector("#beat").textContent = fmt(body.beat_hz / 1e3, 1) + " kHz";
+      document.querySelector("#start0").textContent = fmt(body.i0[0], 2) + " / " + fmt(body.q0[0], 2);
+      document.querySelector("#start1").textContent = fmt(body.i1[0], 2) + " / " + fmt(body.q1[0], 2);
+      const last = body.frame_phase_deg[body.frame_phase_deg.length - 1];
+      const moved = Math.abs(body.speed_m_s) * body.pri_us / 1000;
+      const trip = moved * 2;
+      const cycles = trip / body.wavelength_mm;
+      const sign = body.speed_m_s >= 0 ? "走近" : "走远";
       document.querySelector("#formula").textContent =
-        `波长 = 3×10⁸ / 10.5 GHz = ${fmt(body.wavelength_mm, 2)} mm。`
-        + `多普勒 = 2 × ${fmt(body.speed_m_s, 0)} m/s / 波长 = ${fmt(body.doppler_hz, 0)} Hz。`
-        + `多转角度 = ${fmt(body.doppler_hz, 0)} Hz × ${fmt(body.pri_us, 0)} µs × 360° = ${fmt(body.phase_deg, 1)}°。`
-        + "下一次 I = cos(2π × 拍频 × 时间 + 多转角度)，Q = sin(2π × 拍频 × 时间 + 多转角度)。";
-      draw(document.querySelector("#now"), body.time_us, body.i0, body.q0);
-      draw(document.querySelector("#next"), body.time_us, body.i1, body.q1);
+        `代入：f = 2 × ${fmt(body.speed_m_s, 0)} m/s / ${fmt(body.wavelength_mm, 2)} mm = ${fmt(body.doppler_hz, 1)} Hz。`
+        + `多转角度 = ${fmt(body.doppler_hz, 1)} Hz × ${fmt(body.pri_us, 0)} µs × 360° = ${fmt(body.phase_deg, 1)}°。`
+        + `（${fmt(body.pri_us, 0)} µs ${sign} ${fmt(moved, 2)} mm，来回 ${fmt(trip, 2)} mm，÷ ${fmt(body.wavelength_mm, 2)} mm = ${fmt(cycles, 3)} 圈。）`
+        + `反推：v = f × λ / 2 = ${fmt(body.doppler_hz, 1)} × ${fmt(body.wavelength_mm, 2)} mm / 2 = ${fmt(body.speed_m_s, 0)} m/s。`
+        + `第 32 次累计 ${fmt(last, 1)}°。`;
+      const phases = body.frame_phase_deg;
+      document.querySelector("#deg1").textContent = fmt(phases[0], 1) + "°";
+      document.querySelector("#deg2").textContent = fmt(phases[1], 1) + "°";
+      document.querySelector("#deg16").textContent = fmt(phases[15], 1) + "°";
+      document.querySelector("#deg32").textContent = fmt(phases[31], 1) + "°";
+      drawPhasor(body);
+      drawStairs(body);
     }
 
-    function draw(canvas, times, eye, queue) {
+    function drawStairs(body) {
+      const canvas = document.querySelector("#stairs");
+      const values = body.frame_phase_deg;
       const dpr = window.devicePixelRatio || 1;
       const width = canvas.clientWidth;
-      const height = 280;
+      const height = 200;
       canvas.width = Math.round(width * dpr);
       canvas.height = Math.round(height * dpr);
       const ctx = canvas.getContext("2d");
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      const left = 36, right = 12, top = 12, bottom = 28;
+      const left = 12, right = 12, top = 8, bottom = 28;
       const plotW = width - left - right;
       const plotH = height - top - bottom;
-      const t0 = times[0];
-      const t1 = times[times.length - 1];
-      const xOf = (time) => left + ((time - t0) / Math.max(t1 - t0, 1e-9)) * plotW;
-      const yOf = (value) => top + ((1 - value) / 2) * plotH;
-      ctx.strokeStyle = "#e6e0d6";
+      const base = top + plotH;
+      const maxAbs = Math.max(...values.map((v) => Math.abs(v)), 1);
+      const gap = 2;
+      const barW = (plotW - gap * (values.length - 1)) / values.length;
+      const color = body.phase_deg >= 0 ? "#1d4e89" : "#9a3412";
       ctx.fillStyle = "#5c564c";
       ctx.font = "12px sans-serif";
-      for (const value of [1, 0, -1]) {
-        const y = yOf(value);
-        ctx.beginPath();
-        ctx.moveTo(left, y);
-        ctx.lineTo(width - right, y);
-        ctx.stroke();
-        ctx.fillText(value, 4, y + 4);
-      }
-      for (let index = 0; index <= 4; index += 1) {
-        const time = t0 + (t1 - t0) * index / 4;
-        ctx.fillText(fmt(time, 1), xOf(time) - 10, height - 6);
-      }
-      stroke(ctx, times, eye, xOf, yOf, "#1c1915");
-      stroke(ctx, times, queue, xOf, yOf, "#1d4e89");
-    }
-
-    function stroke(ctx, times, values, xOf, yOf, color) {
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      times.forEach((time, index) => {
-        const x = xOf(time);
-        const y = yOf(values[index]);
-        if (index === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      ctx.fillText("矮", 0, base - 2);
+      ctx.fillText("高", 0, top + 10);
+      ctx.fillText("1", left, height - 6);
+      ctx.fillText("32", width - right - 10, height - 6);
+      values.forEach((value, index) => {
+        const barH = Math.max((Math.abs(value) / maxAbs) * plotH, value === 0 ? 4 : 6);
+        const x = left + index * (barW + gap);
+        const y = base - barH;
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y, barW, barH);
       });
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.beginPath();
+      ctx.moveTo(left, base);
+      ctx.lineTo(width - right, base);
       ctx.stroke();
     }
+
+    function drawPhasor(body) {
+      const canvas = document.querySelector("#phasor");
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = 360;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const cx = width / 2;
+      const cy = height / 2;
+      const radius = Math.min(width, height) * 0.34;
+      const xOf = (value) => cx + value * radius;
+      const yOf = (value) => cy - value * radius;
+
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = "#d9d2c5";
+      ctx.beginPath();
+      ctx.moveTo(cx - radius - 12, cy);
+      ctx.lineTo(cx + radius + 12, cy);
+      ctx.moveTo(cx, cy - radius - 8);
+      ctx.lineTo(cx, cy + radius + 8);
+      ctx.stroke();
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "12px sans-serif";
+      ctx.fillText("I", cx + radius + 16, cy + 4);
+      ctx.fillText("Q", cx - 6, cy - radius - 12);
+
+      const i0 = body.i0[0];
+      const q0 = body.q0[0];
+      const i1 = body.i1[0];
+      const q1 = body.q1[0];
+      arrow(ctx, cx, cy, xOf(i0), yOf(q0), "#9a3412", "第 1 次");
+      arrow(ctx, cx, cy, xOf(i1), yOf(q1), "#1d4e89", "第 2 次");
+
+      const phase = Math.abs(body.phase_deg);
+      if (phase > 0.05) {
+        const start = -Math.atan2(q0, i0);
+        const end = start + Math.radians(body.phase_deg);
+        ctx.strokeStyle = "#9a341280";
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius * 0.22, start, end, body.phase_deg < 0);
+        ctx.stroke();
+        const mid = (start + end) / 2;
+        const labelR = radius * 0.38;
+        ctx.fillStyle = "#5c564c";
+        ctx.fillText(fmt(body.phase_deg, 1) + "°", cx + Math.cos(mid) * labelR - 16, cy - Math.sin(mid) * labelR);
+      }
+    }
+
+    function arrow(ctx, x0, y0, x1, y1, color, label) {
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(x0, y0);
+      ctx.lineTo(x1, y1);
+      ctx.stroke();
+      const angle = Math.atan2(y1 - y0, x1 - x0);
+      const head = 10;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x1 - head * Math.cos(angle - 0.35), y1 - head * Math.sin(angle - 0.35));
+      ctx.lineTo(x1 - head * Math.cos(angle + 0.35), y1 - head * Math.sin(angle + 0.35));
+      ctx.closePath();
+      ctx.fill();
+      ctx.font = "13px sans-serif";
+      ctx.fillText(label, x1 + 8, y1 - 8);
+    }
+
+    Math.radians = Math.radians || ((deg) => deg * Math.PI / 180);
 
     let queued = false;
     let busy = false;

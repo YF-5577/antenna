@@ -14,6 +14,8 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from beam.chain import from_chain
+from beam.cfar import from_cfar
 from beam.echo import from_range
 from beam.pattern import cut, element_weights
 from beam.phase import from_angle
@@ -50,6 +52,16 @@ def echo_page() -> FileResponse:
 @app.get("/speed")
 def speed_page() -> FileResponse:
     return FileResponse(_WEB / "speed.html")
+
+
+@app.get("/cfar")
+def cfar_page() -> FileResponse:
+    return FileResponse(_WEB / "cfar.html")
+
+
+@app.get("/chain")
+def chain_page() -> FileResponse:
+    return FileResponse(_WEB / "chain.html")
 
 
 @app.get("/api/beam")
@@ -147,4 +159,52 @@ def speed(speed_m_s: float) -> dict:
         "q0": [round(value, 4) for value in pair.q0],
         "i1": [round(value, 4) for value in pair.i1],
         "q1": [round(value, 4) for value in pair.q1],
+        "frame_phase_deg": [round(value, 2) for value in pair.frame_phase_deg],
+    }
+
+
+@app.get("/api/cfar")
+def cfar(noise: float, k: float = 3.0, target: float = 3.0) -> dict:
+    try:
+        row = from_cfar(noise, k, target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "noise_level": row.noise_level,
+        "k": row.k,
+        "target": row.target,
+        "cut_index": row.cut_index,
+        "power": [round(value, 3) for value in row.power],
+        "noise_est": round(row.noise_est, 4),
+        "threshold": round(row.threshold, 4),
+        "detected": row.detected,
+    }
+
+
+@app.get("/api/chain")
+def chain(
+    theta: float,
+    range_m: float,
+    speed_m_s: float,
+    noise: float,
+    k: float = 3.0,
+    target: float = 3.0,
+) -> dict:
+    try:
+        row = from_chain(theta, range_m, speed_m_s, noise, k, target)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "theta_deg": row.theta_deg,
+        "peak_deg": row.peak_deg,
+        "error_deg": row.error_deg,
+        "range_m": row.range_m,
+        "delay_us": round(row.delay_us, 4),
+        "beat_hz": row.beat_hz,
+        "speed_m_s": row.speed_m_s,
+        "phase_deg": row.phase_deg,
+        "doppler_hz": row.doppler_hz,
+        "detected": row.detected,
+        "threshold": round(row.threshold, 4),
+        "cut_power": round(row.cut_power, 4),
     }

@@ -52,9 +52,11 @@
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
     <a href="/speed">速度</a>
+    <a href="/cfar">检测</a>
+    <a href="/chain">串联</a>
   </nav>
   <h1>相控阵</h1>
-  <p class="lead">先看天线把波束指到哪里，再看这一路回波的距离，再看下一次发射多转的角度。</p>
+  <p class="lead">指向 → 距离 → 速度 → 用门限判断有没有目标。</p>
   <div class="cards">
     <a class="card" href="/line">
       <h2>一条线</h2>
@@ -70,7 +72,15 @@
     </a>
     <a class="card" href="/speed">
       <h2>速度</h2>
-      <p>同一个 150 m。下一次发射的 I、Q 多转一个角度，这个角度就是速度。</p>
+      <p>两根箭头：隔 167 µs 的两次发射，起点转过的角度就是速度。</p>
+    </a>
+    <a class="card" href="/cfar">
+      <h2>检测</h2>
+      <p>每一格有个强度。旁边定门限，中间格过线才算目标。</p>
+    </a>
+    <a class="card" href="/chain">
+      <h2>串联</h2>
+      <p>四步一页：指向 → 距离 → 速度 → 门限，用同一组参数讲完整故事。</p>
     </a>
   </div>
 </body>
