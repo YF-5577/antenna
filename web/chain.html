@@ -18,7 +18,7 @@
     * { box-sizing: border-box; }
     body {
       margin: 0 auto;
-      max-width: 960px;
+      max-width: 980px;
       padding: 28px 20px 48px;
       font: 16px/1.5 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
       color: var(--ink);
@@ -43,33 +43,28 @@
     }
     label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
     input[type="range"] { width: 100%; }
-    .controls { display: grid; gap: 14px; }
-    .steps { display: grid; gap: 12px; }
+    .controls { display: grid; gap: 12px; }
+    .group { border-top: 1px solid var(--line); padding-top: 10px; margin-top: 4px; font-size: 13px; color: var(--muted); }
+    .steps { display: grid; gap: 10px; }
     .step {
-      border-left: 4px solid var(--accent);
       padding: 12px 14px;
       background: var(--card);
       border-radius: 0 12px 12px 0;
       border: 1px solid var(--line);
-      border-left-width: 4px;
+      border-left: 4px solid var(--accent);
     }
     .step h2 {
       margin: 0 0 6px;
-      font-size: 18px;
+      font-size: 17px;
       display: flex;
       justify-content: space-between;
-      align-items: baseline;
       gap: 8px;
     }
-    .step h2 a {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--muted);
-    }
-    .step p { margin: 0; color: var(--ink); }
-    .step .detail { margin-top: 8px; font-size: 14px; color: var(--muted); }
+    .step h2 a { font-size: 12px; font-weight: 500; color: var(--muted); }
+    .step p { margin: 0; font-size: 15px; }
+    .step .detail { margin-top: 6px; font-size: 13px; color: var(--muted); }
     .summary {
-      margin-top: 18px;
+      margin-top: 16px;
       padding: 14px 16px;
       background: var(--card);
       border: 1px solid var(--line);
@@ -77,7 +72,7 @@
       font-size: 15px;
       line-height: 1.55;
     }
-  .verdict.ok { color: var(--ok); font-weight: 650; }
+    .verdict.ok { color: var(--ok); font-weight: 650; }
     .verdict.no { color: var(--accent); font-weight: 650; }
     .error { color: var(--accent); min-height: 1.2em; margin-top: 10px; }
     @media (max-width: 760px) {
@@ -91,67 +86,61 @@
     <a href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
+    <a href="/compress">脉压</a>
     <a href="/speed">速度</a>
+    <a href="/rd">RD</a>
     <a href="/cfar">检测</a>
+    <a href="/angle">测角</a>
     <a class="here" href="/chain">串联</a>
   </nav>
   <h1>串联</h1>
-  <p class="lead">一个目标走四步：先把波束指过去，再量距离和速度，最后用门限判断有没有目标。数字跟左侧滑块联动。</p>
+  <p class="lead">一个目标走五步：指过去 → 量距离 → 量速度 → RD 上 CFAR → 和差测角。左侧滑块联动，右侧可点进各课。</p>
 
   <div class="layout">
     <section class="panel controls">
-      <p>
-        <label for="theta">指向角 θ（°）</label>
-        <input id="theta" type="range" min="-45" max="45" step="0.5" value="0">
-        <span id="thetaVal">0°</span>
-      </p>
-      <p>
-        <label for="range">距离 R（m）</label>
-        <input id="range" type="range" min="20" max="800" step="5" value="150">
-        <span id="rangeVal">150 m</span>
-      </p>
-      <p>
-        <label for="speed">径向速度 v（m/s）</label>
-        <input id="speed" type="range" min="-80" max="80" step="1" value="0">
-        <span id="speedVal">0 m/s</span>
-      </p>
-      <p>
-        <label for="noise">底噪</label>
-        <input id="noise" type="range" min="0.1" max="1" step="0.05" value="0.5">
-        <span id="noiseVal">0.50</span>
-      </p>
-      <p>
-        <label for="k">门限系数 k</label>
-        <input id="k" type="range" min="1" max="6" step="0.1" value="3">
-        <span id="kVal">3.0</span>
-      </p>
-      <p>
-        <label for="target">CUT 强度</label>
-        <input id="target" type="range" min="0.2" max="5" step="0.1" value="3">
-        <span id="targetVal">3.0</span>
-      </p>
+      <label>波束 θ（°） <span id="thetaVal">0°</span>
+        <input id="theta" type="range" min="-30" max="30" step="0.5" value="0">
+      </label>
+      <label>目标角（°） <span id="targetVal">4°</span>
+        <input id="target_deg" type="range" min="-30" max="30" step="0.5" value="4">
+      </label>
+      <label>距离 R（m） <span id="rangeVal">150 m</span>
+        <input id="range" type="range" min="40" max="520" step="5" value="150">
+      </label>
+      <label>速度 v（m/s） <span id="speedVal">0 m/s</span>
+        <input id="speed" type="range" min="-40" max="40" step="1" value="0">
+      </label>
+      <div class="group">RD 检测</div>
+      <label>RD 底噪 <span id="noiseVal">0.08</span>
+        <input id="noise" type="range" min="0" max="0.4" step="0.02" value="0.08">
+      </label>
+      <label>门限 k <span id="kVal">3.0</span>
+        <input id="k" type="range" min="1" max="10" step="0.5" value="3">
+      </label>
       <p class="error" id="err"></p>
     </section>
 
     <section>
       <div class="steps">
-        <article class="step" id="s1">
-          <h2>① 波束指向 <a href="/line">一条线</a></h2>
-          <p>命令 <b id="cmdDeg">0</b>°，主瓣落在 <b id="peakDeg">0</b>°，误差 <b id="errDeg">0</b>°。</p>
+        <article class="step">
+          <h2>① 指向 <a href="/line">课</a></h2>
+          <p>命令 <b id="cmdDeg">0</b>°，主瓣 <b id="peakDeg">0</b>°。</p>
         </article>
-        <article class="step" id="s2">
-          <h2>② 距离 <a href="/echo">回波</a></h2>
-          <p>往返 <b id="delayUs">0</b> µs，拍频 <b id="beatHz">0</b> Hz → 约 <b id="rangeOut">150</b> m。</p>
-          <p class="detail">拍频来自 20 MHz / 30 µs 的 chirp，和距离课同一套公式。</p>
+        <article class="step">
+          <h2>② 距离 <a href="/compress">脉压</a></h2>
+          <p>拍频 <b id="beatHz">0</b> Hz；脉压峰 <b id="peakR">150</b> m（ΔR≈<b id="resM">7.5</b> m）。</p>
         </article>
-        <article class="step" id="s3">
-          <h2>③ 速度 <a href="/speed">速度</a></h2>
-          <p>相邻两次发射相位差 <b id="phaseDeg">0</b>°，多普勒 <b id="dopHz">0</b> Hz → <b id="speedOut">0</b> m/s。</p>
-          <p class="detail">速度演示页仍固定 150 m 目标；这里只改 v，看帧间相位怎么跟着变。</p>
+        <article class="step">
+          <h2>③ 速度 <a href="/speed">课</a></h2>
+          <p>多普勒 <b id="dopHz">0</b> Hz → <b id="speedOut">0</b> m/s（相位差 <b id="phaseDeg">0</b>°）。</p>
         </article>
-        <article class="step" id="s4">
-          <h2>④ 检测 <a href="/cfar">CFAR</a></h2>
-          <p>CUT 强度 <b id="cutPow">0</b>，门限 <b id="thresh">0</b> → <span class="verdict" id="verdict">—</span></p>
+        <article class="step">
+          <h2>④ RD+检测 <a href="/rd">课</a></h2>
+          <p>亮点约 <b id="rdR">150</b> m、<b id="rdV">0</b> m/s；CUT <b id="cutPow">0</b>，门限 <b id="thresh">0</b> → <span id="verdict" class="verdict">—</span></p>
+        </article>
+        <article class="step">
+          <h2>⑤ 测角 <a href="/angle">课</a></h2>
+          <p>真实 <b id="trueAng">4</b>°：扫描报 <b id="scanAng">0</b>°，和差 <b id="estAng">0</b>°（误差 <b id="angErr">0</b>°）。</p>
         </article>
       </div>
       <p class="summary" id="story"></p>
@@ -160,9 +149,8 @@
 
   <script>
     const $ = (id) => document.getElementById(id);
-    const ids = ["theta", "range", "speed", "noise", "k", "target"];
 
-    function bindSlider(id, fmt) {
+    function bind(id, fmt) {
       const el = $(id);
       const show = $(id + "Val");
       const update = () => { show.textContent = fmt(el.value); };
@@ -170,12 +158,12 @@
       update();
     }
 
-    bindSlider("theta", (v) => `${v}°`);
-    bindSlider("range", (v) => `${v} m`);
-    bindSlider("speed", (v) => `${v} m/s`);
-    bindSlider("noise", (v) => Number(v).toFixed(2));
-    bindSlider("k", (v) => Number(v).toFixed(1));
-    bindSlider("target", (v) => Number(v).toFixed(1));
+    bind("theta", (v) => `${v}°`);
+    bind("target_deg", (v) => `${v}°`);
+    bind("range", (v) => `${v} m`);
+    bind("speed", (v) => `${v} m/s`);
+    bind("noise", (v) => Number(v).toFixed(2));
+    bind("k", (v) => Number(v).toFixed(1));
 
     async function refresh() {
       const params = new URLSearchParams({
@@ -184,7 +172,7 @@
         speed_m_s: $("speed").value,
         noise: $("noise").value,
         k: $("k").value,
-        target: $("target").value,
+        target_deg: $("target_deg").value,
       });
       $("err").textContent = "";
       try {
@@ -196,28 +184,33 @@
         const d = await res.json();
         $("cmdDeg").textContent = d.theta_deg.toFixed(1);
         $("peakDeg").textContent = d.peak_deg.toFixed(2);
-        $("errDeg").textContent = d.error_deg.toFixed(2);
-        $("delayUs").textContent = d.delay_us.toFixed(2);
         $("beatHz").textContent = Math.round(d.beat_hz).toLocaleString();
-        $("rangeOut").textContent = d.range_m.toFixed(0);
-        $("phaseDeg").textContent = d.phase_deg.toFixed(2);
+        $("peakR").textContent = d.peak_range_compress_m.toFixed(1);
+        $("resM").textContent = d.resolution_m.toFixed(1);
         $("dopHz").textContent = d.doppler_hz.toFixed(1);
         $("speedOut").textContent = d.speed_m_s.toFixed(1);
-        $("cutPow").textContent = d.cut_power.toFixed(2);
-        $("thresh").textContent = d.threshold.toFixed(2);
+        $("phaseDeg").textContent = d.phase_deg.toFixed(2);
+        $("rdR").textContent = d.rd_peak_range_m.toFixed(1);
+        $("rdV").textContent = d.rd_peak_velocity_m_s.toFixed(1);
+        $("cutPow").textContent = d.cut_power.toFixed(3);
+        $("thresh").textContent = d.rd_threshold.toFixed(3);
         const v = $("verdict");
-        if (d.detected) {
-          v.textContent = "判为有目标";
+        if (d.rd_detected) {
+          v.textContent = "检出";
           v.className = "verdict ok";
         } else {
-          v.textContent = "未过门限";
+          v.textContent = "漏检";
           v.className = "verdict no";
         }
+        $("trueAng").textContent = d.target_deg.toFixed(1);
+        $("scanAng").textContent = d.angle_scan_deg.toFixed(1);
+        $("estAng").textContent = d.angle_estimate_deg.toFixed(2);
+        $("angErr").textContent = d.angle_error_est_deg.toFixed(2);
         $("story").textContent =
-          `波束指在 ${d.peak_deg.toFixed(1)}°，` +
-          `回波对应约 ${d.range_m.toFixed(0)} m（拍频 ${Math.round(d.beat_hz)} Hz），` +
-          `速度 ${d.speed_m_s.toFixed(1)} m/s（${d.doppler_hz.toFixed(1)} Hz），` +
-          (d.detected ? "CUT 过门限，报目标。" : `CUT ${d.cut_power.toFixed(2)} 低于门限 ${d.threshold.toFixed(2)}。`);
+          `波束指 ${d.peak_deg.toFixed(1)}°，目标真实角 ${d.target_deg.toFixed(1)}°。` +
+          `距离约 ${d.range_m.toFixed(0)} m，速度 ${d.speed_m_s.toFixed(1)} m/s。` +
+          (d.rd_detected ? "RD 过门限。" : "RD 未过门限。") +
+          `和差角 ${d.angle_estimate_deg.toFixed(1)}°。`;
       } catch (e) {
         $("err").textContent = String(e.message || e);
       }

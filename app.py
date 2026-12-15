@@ -14,12 +14,15 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 
+from beam.angle import from_monopulse
 from beam.chain import from_chain
+from beam.compress import from_compress
 from beam.cfar import from_cfar
 from beam.echo import from_range
 from beam.pattern import cut, element_weights
 from beam.phase import from_angle
 from beam.plane import cut_plane, from_plane, plane_weights
+from beam.rd import from_rd
 from beam.speed import from_speed
 
 app = FastAPI(title="相控阵指向")
@@ -49,9 +52,19 @@ def echo_page() -> FileResponse:
     return FileResponse(_WEB / "echo.html")
 
 
+@app.get("/compress")
+def compress_page() -> FileResponse:
+    return FileResponse(_WEB / "compress.html")
+
+
 @app.get("/speed")
 def speed_page() -> FileResponse:
     return FileResponse(_WEB / "speed.html")
+
+
+@app.get("/rd")
+def rd_page() -> FileResponse:
+    return FileResponse(_WEB / "rd.html")
 
 
 @app.get("/cfar")
@@ -59,9 +72,36 @@ def cfar_page() -> FileResponse:
     return FileResponse(_WEB / "cfar.html")
 
 
+@app.get("/angle")
+def angle_page() -> FileResponse:
+    return FileResponse(_WEB / "angle.html")
+
+
 @app.get("/chain")
 def chain_page() -> FileResponse:
     return FileResponse(_WEB / "chain.html")
+
+
+@app.get("/api/angle")
+def angle(beam_deg: float, target_deg: float) -> dict:
+    try:
+        row = from_monopulse(beam_deg, target_deg)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "beam_deg": row.beam_deg,
+        "target_deg": row.target_deg,
+        "squint_deg": row.squint_deg,
+        "left_gain": round(row.left_gain, 4),
+        "right_gain": round(row.right_gain, 4),
+        "sum": round(row.sum, 4),
+        "diff": round(row.diff, 4),
+        "scan_deg": round(row.scan_deg, 3),
+        "estimate_deg": round(row.estimate_deg, 3),
+        "beamwidth_deg": round(row.beamwidth_deg, 2),
+        "error_scan_deg": round(row.error_scan_deg, 3),
+        "error_est_deg": round(row.error_est_deg, 3),
+    }
 
 
 @app.get("/api/beam")
@@ -124,6 +164,26 @@ def plane(az: float, el: float, end: float = 1.0) -> dict:
     }
 
 
+@app.get("/api/compress")
+def compress(range_m: float, amplitude: float = 1.0, window: int = 0) -> dict:
+    try:
+        row = from_compress(range_m, amplitude, window=bool(window))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "range_m": row.range_m,
+        "amplitude": row.amplitude,
+        "delay_s": row.delay_s,
+        "window": row.window,
+        "resolution_m": round(row.resolution_m, 3),
+        "compression_gain_db": round(row.compression_gain_db, 2),
+        "peak_range_m": round(row.peak_range_m, 2),
+        "peak_sidelobe_db": round(row.peak_sidelobe_db, 2),
+        "range_m_axis": [round(value, 1) for value in row.range_m_axis],
+        "db": [round(value, 2) for value in row.db],
+    }
+
+
 @app.get("/api/echo")
 def echo(range_m: float, amplitude: float = 1.0) -> dict:
     try:
@@ -138,6 +198,61 @@ def echo(range_m: float, amplitude: float = 1.0) -> dict:
         "time_us": [round(value * 1e6, 4) for value in wave.time_s],
         "i": [round(value, 4) for value in wave.i],
         "q": [round(value, 4) for value in wave.q],
+    }
+
+
+@app.get("/api/rd")
+def rd(
+    range_m: float,
+    speed_m_s: float,
+    amplitude: float = 1.0,
+    noise: float = 0.08,
+    k: float = 3.0,
+    range2_m: float | None = None,
+    speed2_m_s: float = 0.0,
+    amplitude2: float = 0.0,
+) -> dict:
+    try:
+        row = from_rd(
+            range_m,
+            speed_m_s,
+            amplitude,
+            noise=noise,
+            k=k,
+            range2_m=range2_m,
+            speed2_m_s=speed2_m_s,
+            amplitude2=amplitude2,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "range_m": row.range_m,
+        "speed_m_s": row.speed_m_s,
+        "amplitude": row.amplitude,
+        "range2_m": row.range2_m,
+        "speed2_m_s": row.speed2_m_s,
+        "amplitude2": row.amplitude2,
+        "noise_level": row.noise_level,
+        "k": row.k,
+        "doppler_hz": round(row.doppler_hz, 2),
+        "wavelength_mm": round(3e8 / 10.5e9 * 1000, 3),
+        "resolution_m": round(row.resolution_m, 3),
+        "velocity_resolution_m_s": round(row.velocity_resolution_m_s, 3),
+        "unambiguous_velocity_m_s": round(row.unambiguous_velocity_m_s, 2),
+        "coherence_gain_db": round(row.coherence_gain_db, 2),
+        "peak_range_m": round(row.peak_range_m, 2),
+        "peak_velocity_m_s": round(row.peak_velocity_m_s, 2),
+        "cut_range_index": row.cut_range_index,
+        "cut_doppler_index": row.cut_doppler_index,
+        "cut_power": round(row.cut_power, 4),
+        "noise_est": round(row.noise_est, 4),
+        "threshold": round(row.threshold, 4),
+        "detected": row.detected,
+        "n_range": row.n_range,
+        "n_doppler": row.n_doppler,
+        "range_m_axis": list(row.range_m_axis),
+        "velocity_m_s": list(row.velocity_m_s),
+        "db": [list(line) for line in row.db],
     }
 
 
@@ -188,23 +303,35 @@ def chain(
     speed_m_s: float,
     noise: float,
     k: float = 3.0,
-    target: float = 3.0,
+    target_deg: float | None = None,
 ) -> dict:
     try:
-        row = from_chain(theta, range_m, speed_m_s, noise, k, target)
+        row = from_chain(theta, range_m, speed_m_s, noise, k, target_deg)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "theta_deg": row.theta_deg,
+        "target_deg": row.target_deg,
         "peak_deg": row.peak_deg,
         "error_deg": row.error_deg,
         "range_m": row.range_m,
         "delay_us": round(row.delay_us, 4),
         "beat_hz": row.beat_hz,
+        "peak_range_compress_m": round(row.peak_range_compress_m, 2),
+        "resolution_m": round(row.resolution_m, 3),
         "speed_m_s": row.speed_m_s,
         "phase_deg": row.phase_deg,
         "doppler_hz": row.doppler_hz,
-        "detected": row.detected,
-        "threshold": round(row.threshold, 4),
+        "rd_peak_range_m": round(row.rd_peak_range_m, 2),
+        "rd_peak_velocity_m_s": round(row.rd_peak_velocity_m_s, 2),
+        "noise_level": row.noise_level,
+        "k": row.k,
+        "rd_threshold": round(row.rd_threshold, 4),
         "cut_power": round(row.cut_power, 4),
+        "rd_detected": row.rd_detected,
+        "detected": row.rd_detected,
+        "threshold": round(row.rd_threshold, 4),
+        "angle_scan_deg": round(row.angle_scan_deg, 2),
+        "angle_estimate_deg": round(row.angle_estimate_deg, 2),
+        "angle_error_est_deg": round(row.angle_error_est_deg, 2),
     }

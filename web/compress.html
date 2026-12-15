@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>脉压</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #f7f4ee;
+      --card: #fffdf9;
+      --accent: #9a3412;
+      --ok: #1d4e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 1280px;
+      padding: 28px 20px 48px;
+      font: 16px/1.5 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a.here { color: var(--ink); font-weight: 650; border-bottom: 2px solid var(--accent); }
+    h1 { font-size: 28px; font-weight: 650; margin: 0 0 6px; }
+    p.lead { margin: 0 0 22px; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .stage {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+      align-items: stretch;
+      margin-bottom: 16px;
+    }
+    .stage .panel { margin-bottom: 0; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+    .controls { display: grid; gap: 16px; }
+    .readout { display: grid; gap: 14px; margin-top: 18px; }
+    .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
+    .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .readout span { color: var(--muted); font-size: 13px; }
+    canvas { width: 100%; height: 380px; display: block; }
+    .legend { margin: 10px 0 0; color: var(--muted); font-size: 14px; }
+    .error { color: var(--accent); min-height: 1.4em; margin: 8px 0 0; }
+    .notes { margin: 0; padding-left: 1.2em; }
+    .notes li { margin: 6px 0; }
+    #formula { margin: 14px 0 0; color: var(--muted); }
+    .toggle { display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--ink); }
+    @media (max-width: 800px) {
+      .stage { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">总览</a>
+    <a href="/line">一条线</a>
+    <a href="/plane">一个面</a>
+    <a href="/echo">回波</a>
+    <a class="here" href="/compress">脉压</a>
+    <a href="/speed">速度</a>
+    <a href="/rd">RD</a>
+    <a href="/cfar">检测</a>
+    <a href="/angle">测角</a>
+    <a href="/chain">串联</a>
+  </nav>
+  <h1>脉压</h1>
+  <p class="lead">回波课讲的是拍频。这里看匹配滤波之后的<strong>距离像</strong>：一长段 chirp 压成一根尖刺，尖刺落在哪，目标就在多远。</p>
+
+  <div class="stage">
+    <section class="panel">
+      <div class="controls">
+        <div>
+          <label for="range">距离 <b id="range-label">150 m</b></label>
+          <input id="range" type="range" min="20" max="2000" step="5" value="150">
+        </div>
+        <div>
+          <label for="amplitude">幅度 <b id="amplitude-label">1.00</b></label>
+          <input id="amplitude" type="range" min="0.2" max="1" step="0.05" value="1">
+        </div>
+        <label class="toggle">
+          <input id="window" type="checkbox">
+          加 Hann 窗（压低副瓣，主瓣略宽）
+        </label>
+      </div>
+      <div class="readout">
+        <div><b id="peak">—</b><span>峰读距离</span></div>
+        <div><b id="res">—</b><span>分辨率 c/(2B)</span></div>
+        <div><b id="gain">—</b><span>脉压增益 10·log₁₀(T×B)</span></div>
+        <div><b id="sidelobe">—</b><span>最高副瓣（相对主峰）</span></div>
+      </div>
+      <p class="error" id="message"></p>
+    </section>
+    <section class="panel">
+      <canvas id="profile" width="720" height="380"></canvas>
+      <p class="legend">纵轴：相对强度（dB，峰顶 0 dB）。竖虚线：你设定的距离。尖刺对准虚线，说明脉压把晚到对齐了。</p>
+    </section>
+  </div>
+
+  <section class="panel">
+    <ul class="notes">
+      <li><b>和回波页的关系</b>：同一套 20 MHz、30 µs 的 LFM。回波看「拍频有多密」；脉压看「相关峰出现在哪一格」。</li>
+      <li><b>长脉冲</b>：30 µs 攒能量，照得远；<b>带宽</b> 20 MHz 决定能分多细。</li>
+      <li><b>分辨率</b>：ΔR ≈ c/(2B) ≈ 7.5 m。两根尖刺挨得比这更近，屏上就分不开。</li>
+      <li><b>增益</b>：T×B = 600，约 27.8 dB——长 chirp 靠脉压把能量收到一个 bin 里。</li>
+      <li><b>加窗</b>：不加窗副瓣大约 −13 dB；加窗副瓣下来，旁边弱目标更好认。</li>
+    </ul>
+    <p id="formula"></p>
+  </section>
+
+  <script>
+    const range = document.querySelector("#range");
+    const amplitude = document.querySelector("#amplitude");
+    const windowBox = document.querySelector("#window");
+    const rangeLabel = document.querySelector("#range-label");
+    const amplitudeLabel = document.querySelector("#amplitude-label");
+    const message = document.querySelector("#message");
+
+    function fmt(value, digits) {
+      return Number(value).toFixed(digits);
+    }
+
+    function showCommand() {
+      rangeLabel.textContent = fmt(range.value, 0) + " m";
+      amplitudeLabel.textContent = fmt(amplitude.value, 2);
+    }
+
+    async function load() {
+      showCommand();
+      const response = await fetch("/api/compress?" + new URLSearchParams({
+        range_m: range.value,
+        amplitude: amplitude.value,
+        window: windowBox.checked ? "1" : "0",
+      }));
+      const body = await response.json();
+      if (!response.ok) {
+        message.textContent = body.detail || "请求失败";
+        return;
+      }
+      message.textContent = "";
+      document.querySelector("#peak").textContent = fmt(body.peak_range_m, 1) + " m";
+      document.querySelector("#res").textContent = fmt(body.resolution_m, 2) + " m";
+      document.querySelector("#gain").textContent = fmt(body.compression_gain_db, 1) + " dB";
+      document.querySelector("#sidelobe").textContent = fmt(body.peak_sidelobe_db, 1) + " dB";
+      document.querySelector("#formula").textContent =
+        `设定 ${fmt(body.range_m, 0)} m → 晚到 ${fmt(body.delay_s * 1e6, 3)} µs。`
+        + `峰在 ${fmt(body.peak_range_m, 1)} m。`
+        + `ΔR = 3×10⁸ / (2×20 MHz) = ${fmt(body.resolution_m, 2)} m。`
+        + `增益 10·log₁₀(30 µs×20 MHz) = ${fmt(body.compression_gain_db, 1)} dB。`;
+      draw(body);
+    }
+
+    function draw(body) {
+      const canvas = document.querySelector("#profile");
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth;
+      const height = 380;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      const left = 48, right = 16, top = 16, bottom = 36;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const xs = body.range_m_axis;
+      const ys = body.db;
+      if (!xs.length) return;
+      const x0 = xs[0];
+      const x1 = xs[xs.length - 1];
+      const yMin = -40;
+      const yMax = 3;
+      const xOf = (r) => left + ((r - x0) / Math.max(x1 - x0, 1)) * plotW;
+      const yOf = (db) => top + ((yMax - db) / (yMax - yMin)) * plotH;
+
+      ctx.strokeStyle = "#e6e0d6";
+      ctx.fillStyle = "#5c564c";
+      ctx.font = "12px sans-serif";
+      for (const db of [0, -13, -30, -40]) {
+        const y = yOf(db);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(width - right, y);
+        ctx.stroke();
+        ctx.fillText(db + " dB", 4, y + 4);
+      }
+      for (let i = 0; i <= 4; i += 1) {
+        const r = x0 + (x1 - x0) * i / 4;
+        ctx.fillText(fmt(r, 0) + " m", xOf(r) - 16, height - 10);
+      }
+      ctx.fillText("距离", width / 2 - 12, height - 2);
+
+      ctx.strokeStyle = "#1d4e89";
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      ys.forEach((db, index) => {
+        const x = xOf(xs[index]);
+        const y = yOf(Math.max(db, yMin));
+        if (index === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+
+      const mark = body.range_m;
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = "#9a3412";
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      const xm = xOf(Math.min(Math.max(mark, x0), x1));
+      ctx.moveTo(xm, top);
+      ctx.lineTo(xm, top + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    let debounceTimer = null;
+    let pending = 0;
+
+    function scheduleLoad() {
+      showCommand();
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = setTimeout(() => {
+        debounceTimer = null;
+        load();
+      }, 80);
+    }
+
+    range.addEventListener("input", scheduleLoad);
+    amplitude.addEventListener("input", scheduleLoad);
+    windowBox.addEventListener("change", () => {
+      if (debounceTimer) clearTimeout(debounceTimer);
+      debounceTimer = null;
+      load();
+    });
+    load();
+  </script>
+</body>
+</html>

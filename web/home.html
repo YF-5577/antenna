@@ -51,12 +51,15 @@
     <a href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
+    <a href="/compress">脉压</a>
     <a href="/speed">速度</a>
+    <a href="/rd">RD</a>
     <a href="/cfar">检测</a>
+    <a href="/angle">测角</a>
     <a href="/chain">串联</a>
   </nav>
   <h1>相控阵</h1>
-  <p class="lead">指向 → 距离 → 速度 → 用门限判断有没有目标。</p>
+  <p class="lead">指向 → 回波/脉压看距离 → 速度 → 用门限判断有没有目标。</p>
   <div class="cards">
     <a class="card" href="/line">
       <h2>一条线</h2>
@@ -70,17 +73,29 @@
       <h2>回波</h2>
       <p>波束合成之后只剩一路 (I, Q)。波形越密，目标越远。</p>
     </a>
+    <a class="card" href="/compress">
+      <h2>脉压</h2>
+      <p>长 chirp 匹配滤波，鼓包压成尖刺。尖刺位置就是距离像上的目标。</p>
+    </a>
     <a class="card" href="/speed">
       <h2>速度</h2>
       <p>两根箭头：隔 167 µs 的两次发射，起点转过的角度就是速度。</p>
+    </a>
+    <a class="card" href="/rd">
+      <h2>RD</h2>
+      <p>距离 × 多普勒热力图。32 次脉冲 FFT，一个目标是一个亮点。</p>
     </a>
     <a class="card" href="/cfar">
       <h2>检测</h2>
       <p>每一格有个强度。旁边定门限，中间格过线才算目标。</p>
     </a>
+    <a class="card" href="/angle">
+      <h2>测角</h2>
+      <p>扫描只知波束格子；和差两路比一比，角度细到约半个主瓣宽。</p>
+    </a>
     <a class="card" href="/chain">
       <h2>串联</h2>
-      <p>四步一页：指向 → 距离 → 速度 → 门限，用同一组参数讲完整故事。</p>
+      <p>五步一页：指向 → 脉压距离 → 速度 → RD 检测 → 和差测角。</p>
     </a>
   </div>
 </body>

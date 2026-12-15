@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>测角</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #f7f4ee;
+      --card: #fffdf9;
+      --accent: #9a3412;
+      --ok: #1d4e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 960px;
+      padding: 28px 20px 48px;
+      font: 16px/1.5 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a.here { color: var(--ink); font-weight: 650; border-bottom: 2px solid var(--accent); }
+    h1 { font-size: 28px; font-weight: 650; margin: 0 0 6px; }
+    p.lead { margin: 0 0 22px; color: var(--muted); }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+      margin-bottom: 16px;
+    }
+    .stage {
+      display: grid;
+      grid-template-columns: 300px 1fr;
+      gap: 16px;
+    }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
+    input[type="range"] { width: 100%; }
+    .controls { display: grid; gap: 16px; }
+    .readout { display: grid; gap: 14px; margin-top: 18px; }
+    .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
+    .readout b { display: block; font-size: 22px; font-variant-numeric: tabular-nums; }
+    .readout span { color: var(--muted); font-size: 13px; }
+    .bars { display: grid; gap: 12px; margin-top: 8px; }
+    .bar-row { display: grid; grid-template-columns: 72px 1fr 48px; gap: 8px; align-items: center; font-size: 14px; }
+    .bar-track { height: 22px; background: #efe9df; border-radius: 4px; overflow: hidden; }
+    .bar-fill { height: 100%; background: #1d4e89; border-radius: 4px; }
+    .bar-fill.diff { background: #9a3412; }
+    .compare { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    .compare div { padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
+    .compare h3 { margin: 0 0 6px; font-size: 15px; }
+    .compare p { margin: 0; color: var(--muted); font-size: 14px; }
+    .error { color: var(--accent); min-height: 1.2em; }
+    .notes { margin: 0; padding-left: 1.2em; }
+    .notes li { margin: 6px 0; }
+    #formula { margin: 14px 0 0; color: var(--muted); }
+    @media (max-width: 760px) {
+      .stage { grid-template-columns: 1fr; }
+      .compare { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">总览</a>
+    <a href="/line">一条线</a>
+    <a href="/plane">一个面</a>
+    <a href="/echo">回波</a>
+    <a href="/compress">脉压</a>
+    <a href="/speed">速度</a>
+    <a href="/rd">RD</a>
+    <a href="/cfar">检测</a>
+    <a class="here" href="/angle">测角</a>
+    <a href="/chain">串联</a>
+  </nav>
+  <h1>测角</h1>
+  <p class="lead">波束只扫到「大概在哪一格」。和差测角：波束指在 θ₀，再在 θ₀±3° 各打一个波束，比左右谁更强，角度能细到约主瓣宽度的一半。</p>
+
+  <div class="stage">
+    <section class="panel">
+      <div class="controls">
+        <div>
+          <label for="beam">波束指向 <b id="beam-label">0°</b></label>
+          <input id="beam" type="range" min="-30" max="30" step="0.5" value="0">
+        </div>
+        <div>
+          <label for="target">目标真实角 <b id="target-label">4°</b></label>
+          <input id="target" type="range" min="-30" max="30" step="0.5" value="4">
+        </div>
+      </div>
+      <div class="readout">
+        <div><b id="sum">—</b><span>和 Σ（左+右）</span></div>
+        <div><b id="diff">—</b><span>差 Δ（右−左）</span></div>
+        <div><b id="bw">—</b><span>主瓣宽度</span></div>
+      </div>
+      <p class="error" id="message"></p>
+    </section>
+    <section class="panel">
+      <p style="margin:0 0 10px;color:var(--muted);font-size:14px">目标方向上的两路增益</p>
+      <div class="bars">
+        <div class="bar-row">
+          <span>左波束</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-left"></div></div>
+          <b id="left-g">—</b>
+        </div>
+        <div class="bar-row">
+          <span>右波束</span>
+          <div class="bar-track"><div class="bar-fill" id="bar-right"></div></div>
+          <b id="right-g">—</b>
+        </div>
+      </div>
+      <div class="compare">
+        <div>
+          <h3>扫描读角</h3>
+          <p><b id="scan" style="font-size:20px">—</b><br>误差 <b id="err-scan">—</b></p>
+        </div>
+        <div>
+          <h3>和差估计</h3>
+          <p><b id="est" style="font-size:20px;color:#1d4e89">—</b><br>误差 <b id="err-est">—</b></p>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <section class="panel">
+    <ul class="notes">
+      <li><b>左/右波束</b>：在指向角两侧各偏 3°，用同一套 7 bit 相位。</li>
+      <li><b>和 Σ</b>：目标在左、右上的回波相加；<b>差 Δ</b>：右 − 左。目标在右边时 Δ &gt; 0。</li>
+      <li><b>估计角</b> ≈ θ₀ + (主瓣宽/2) × Δ/Σ。比「报波束中心」细很多。</li>
+    </ul>
+    <p id="formula"></p>
+  </section>
+
+  <script>
+    const beamEl = document.querySelector("#beam");
+    const targetEl = document.querySelector("#target");
+    const beamLabel = document.querySelector("#beam-label");
+    const targetLabel = document.querySelector("#target-label");
+    const message = document.querySelector("#message");
+
+    function fmt(v, d) { return Number(v).toFixed(d); }
+
+    function showLabels() {
+      beamLabel.textContent = fmt(beamEl.value, 1) + "°";
+      targetLabel.textContent = fmt(targetEl.value, 1) + "°";
+    }
+
+    async function load() {
+      showLabels();
+      const res = await fetch("/api/angle?" + new URLSearchParams({
+        beam_deg: beamEl.value,
+        target_deg: targetEl.value,
+      }));
+      const body = await res.json();
+      if (!res.ok) {
+        message.textContent = body.detail || "请求失败";
+        return;
+      }
+      message.textContent = "";
+      document.querySelector("#sum").textContent = fmt(body.sum, 2);
+      document.querySelector("#diff").textContent = fmt(body.diff, 2);
+      document.querySelector("#bw").textContent = fmt(body.beamwidth_deg, 1) + "°";
+      document.querySelector("#scan").textContent = fmt(body.scan_deg, 1) + "°";
+      document.querySelector("#est").textContent = fmt(body.estimate_deg, 2) + "°";
+      document.querySelector("#err-scan").textContent = fmt(body.error_scan_deg, 2) + "°";
+      document.querySelector("#err-est").textContent = fmt(body.error_est_deg, 2) + "°";
+      const maxG = Math.max(body.left_gain, body.right_gain, 1e-6);
+      document.querySelector("#left-g").textContent = fmt(body.left_gain, 2);
+      document.querySelector("#right-g").textContent = fmt(body.right_gain, 2);
+      document.querySelector("#bar-left").style.width = (body.left_gain / maxG * 100) + "%";
+      document.querySelector("#bar-right").style.width = (body.right_gain / maxG * 100) + "%";
+      const slope = body.beamwidth_deg / 2;
+      document.querySelector("#formula").textContent =
+        `θ₀=${fmt(body.beam_deg, 1)}°，真实角 ${fmt(body.target_deg, 1)}°。`
+        + `Δ/Σ=${fmt(body.diff / body.sum, 3)}。`
+        + `估计 ≈ ${fmt(body.beam_deg, 1)}° + ${fmt(slope, 1)}°×(Δ/Σ) → ${fmt(body.estimate_deg, 2)}°。`;
+    }
+
+    let debounce = null;
+    function schedule() {
+      showLabels();
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => { debounce = null; load(); }, 80);
+    }
+    beamEl.addEventListener("input", schedule);
+    targetEl.addEventListener("input", schedule);
+    load();
+  </script>
+</body>
+</html>
