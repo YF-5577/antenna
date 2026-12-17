@@ -46,6 +46,8 @@ def cut(
     codes: tuple[int, ...] | list[int],
     commanded_deg: float,
     weights: tuple[float, ...] | list[float] | None = None,
+    *,
+    phase_states: int = 128,
 ) -> PatternCut:
     if len(codes) != N_ELEMENTS:
         raise ValueError(f"需要 {N_ELEMENTS} 个相位字节")
@@ -54,14 +56,44 @@ def cut(
     if len(weights) != N_ELEMENTS:
         raise ValueError(f"需要 {N_ELEMENTS} 个权重")
 
+    def element_phase(n: int, code: int, sine: float) -> float:
+        return code * (2.0 * math.pi / phase_states) - math.pi * n * sine
+
+    return _cut_from_mags(commanded_deg, weights, element_phase, codes)
+
+
+def cut_continuous(
+    phase_deg: tuple[float, ...] | list[float],
+    commanded_deg: float,
+    weights: tuple[float, ...] | list[float] | None = None,
+) -> PatternCut:
+    if len(phase_deg) != N_ELEMENTS:
+        raise ValueError(f"需要 {N_ELEMENTS} 个相位角")
+    if weights is None:
+        weights = element_weights(1.0)
+    if len(weights) != N_ELEMENTS:
+        raise ValueError(f"需要 {N_ELEMENTS} 个权重")
+
+    def element_phase(n: int, pd: float, sine: float) -> float:
+        return math.radians(pd) - math.pi * n * sine
+
+    return _cut_from_mags(commanded_deg, weights, element_phase, phase_deg)
+
+
+def _cut_from_mags(
+    commanded_deg: float,
+    weights: tuple[float, ...] | list[float],
+    phase_fn,
+    per_element,
+) -> PatternCut:
     angles: list[float] = []
     mags: list[float] = []
     for step in range(1801):
         theta = -90.0 + step * 0.1
         sine = math.sin(math.radians(theta))
         total = 0j
-        for n, code in enumerate(codes):
-            phase = code * (2.0 * math.pi / 128.0) - math.pi * n * sine
+        for n, item in enumerate(per_element):
+            phase = phase_fn(n, item, sine)
             total += weights[n] * complex(math.cos(phase), math.sin(phase))
         angles.append(theta)
         mags.append(abs(total))

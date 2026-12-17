@@ -29,9 +29,16 @@ def wrap_degrees(degrees: float) -> float:
 
 
 def degrees_to_7bit(degrees: float) -> int:
+    return degrees_to_nbit(degrees, 7)
+
+
+def degrees_to_nbit(degrees: float, bits: int) -> int:
+    if bits < 1 or bits > 16:
+        raise ValueError("相位位数须在 1 到 16 之间")
+    states = 1 << bits
     wrapped = wrap_degrees(degrees)
-    scaled = f32(f32(wrapped / f32(360.0)) * f32(128.0))
-    return int(scaled) % 128
+    scaled = f32(f32(wrapped / f32(360.0)) * f32(float(states)))
+    return int(scaled) % states
 
 
 @dataclass(frozen=True)
@@ -43,21 +50,22 @@ class PhaseRow:
     delta_deg: float
 
 
-def from_angle(theta_deg: float) -> PhaseRow:
+def from_angle(theta_deg: float, *, bits: int = 7) -> PhaseRow:
     """指向角 θ 对应相位差 180° × sin(θ)，再铺到 16 个阵元上。"""
     theta = float(theta_deg)
     if theta < -90.0 or theta > 90.0:
         raise ValueError("指向角必须在 ±90° 以内")
+    states = 1 << bits
     delta = f32(180.0 * math.sin(math.radians(theta)))
     code = []
     ideal = []
     quant = []
     for n in range(N_ELEMENTS):
         raw = f32(f32(n) * delta)
-        bits = degrees_to_7bit(raw)
-        code.append(bits)
+        cell = degrees_to_nbit(raw, bits)
+        code.append(cell)
         ideal.append(wrap_degrees(raw))
-        quant.append(bits * (360.0 / 128.0))
+        quant.append(cell * (360.0 / states))
     return PhaseRow(
         code=tuple(code),
         ideal_deg=tuple(ideal),

@@ -85,6 +85,7 @@
     <a class="here" href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
+    <a href="/pulse">脉冲对比</a>
     <a href="/compress">脉压</a>
     <a href="/speed">速度</a>
     <a href="/rd">RD</a>
@@ -93,7 +94,7 @@
     <a href="/chain">串联</a>
   </nav>
   <h1>一条线</h1>
-  <p class="lead">16 个阵元，间距半波长。拖动指向角，页面按固件的 7 bit 截断算出每个阵元的相位。</p>
+  <p class="lead">16 个阵元，间距半波长。拖动指向角，页面按固件的 7 bit 截断算出每个阵元的相位；方向图可叠看连续相位、7 bit、4 bit 三条曲线。</p>
 
   <div class="stage">
   <section class="panel">
@@ -105,6 +106,9 @@
       <div>
         <label for="end">两端权重 <b id="end-label">1.00</b></label>
         <input id="end" type="range" min="0" max="1" step="0.01" value="1">
+      </div>
+      <div>
+        <label><input id="compare" type="checkbox" checked> 量化对比：连续 / 7 bit / 4 bit</label>
       </div>
     </div>
     <div class="readout">
@@ -118,7 +122,13 @@
 
   <section class="panel">
     <canvas id="plot" width="1040" height="360"></canvas>
-    <p class="lead" id="legend" style="margin-bottom: 0">橙色短线是主瓣宽度：主峰落到 −3 dB 的左右两点之间。蓝色横线和圆点是副瓣电平：主峰旁边最高那座矮峰的高度。</p>
+    <p class="lead" id="legend" style="margin-bottom: 0">实线黑为 7 bit（芯片写入）；灰虚线为连续理想相位；橙实线为 4 bit。主瓣 −3 dB 与副瓣标注仍按 7 bit。下方表格是对比三路副瓣电平。</p>
+    <table id="compare-table" style="width:100%; margin-top:12px; font-size:13px">
+      <tr><th style="text-align:left">模式</th><th>主瓣误差</th><th>副瓣电平</th></tr>
+      <tr><td>连续</td><td id="qc-err-cont">—</td><td id="qc-sl-cont">—</td></tr>
+      <tr><td>7 bit</td><td id="qc-err-7">—</td><td id="qc-sl-7">—</td></tr>
+      <tr><td>4 bit</td><td id="qc-err-4">—</td><td id="qc-sl-4">—</td></tr>
+    </table>
   </section>
   </div>
 
@@ -130,7 +140,7 @@
       <li><b>阵元</b>：16 块天线的编号。0 号在一头，相位当作起点 0°。1 号到 15 号顺着往下排。</li>
       <li><b>理想</b>：还没迁就芯片时，每块天线想转到的角度。第 n 号 = n × 上面的相位差。超过 360° 就扣掉一圈。</li>
       <li><b>字节</b>：写给芯片的格号，只能是 0 到 127 的整数。一圈 128 格，每格 2.8125°。角度落在两格之间时，小数砍掉，停在较小的那一格。</li>
-      <li><b>量化</b>：这个格号实际转到的角度，等于字节 × 2.8125°。方向图按这一行来画，因为芯片停在这里，不是停在理想角度上。</li>
+      <li><b>量化</b>：这个格号实际转到的角度，等于字节 × 2.8125°。方向图按这一行来画，因为芯片停在这里，不是停在理想角度上。4 bit 只有 16 格，每格 22.5°，副瓣通常比 7 bit 更高。</li>
       <li><b>I</b>：权重 × cos(量化角)。先把相位拆成横着的数，再乘上这块有多响。</li>
       <li><b>Q</b>：权重 × sin(量化角)。先把相位拆成纵着的数，再乘上这块有多响。I、Q 不是方向。方向是上面的指向角，16 块共用一个。</li>
       <li><b>权重</b>：每块天线的发射强度。滑块是两端的强度，1 是一样响，往下拉两端变轻，中间保持 1。相位不变，指向不变。两端越轻，副瓣越低，主瓣越宽。</li>
@@ -143,6 +153,7 @@
   <script>
     const theta = document.querySelector("#theta");
     const end = document.querySelector("#end");
+    const compareBox = document.querySelector("#compare");
     const endLabel = document.querySelector("#end-label");
     const thetaLabel = document.querySelector("#theta-label");
     const message = document.querySelector("#message");
@@ -188,6 +199,16 @@
         + rows.map((row) => "<tr>" + row.map((cell) => `<td>${cell}</td>`).join("") + "</tr>").join("");
       document.querySelector("#example").textContent =
         `以 1 号阵元为例：想转到 ${fmt(body.ideal_deg[1], 1)}°，落在格子之间，砍掉小数后写成字节 ${body.code[1]}，这一格实际是 ${fmt(body.quant_deg[1], 2)}°。`;
+      if (body.quantize) {
+        const q = body.quantize;
+        document.querySelector("#qc-err-cont").textContent = fmt(q.continuous.error_deg, 2) + "°";
+        document.querySelector("#qc-sl-cont").textContent = fmt(q.continuous.sidelobe_db, 1) + " dB";
+        document.querySelector("#qc-err-7").textContent = fmt(q.bit7.error_deg, 2) + "°";
+        document.querySelector("#qc-sl-7").textContent = fmt(q.bit7.sidelobe_db, 1) + " dB";
+        document.querySelector("#qc-err-4").textContent = fmt(q.bit4.error_deg, 2) + "°";
+        document.querySelector("#qc-sl-4").textContent = fmt(q.bit4.sidelobe_db, 1) + " dB";
+        document.querySelector("#compare-table").style.display = compareBox.checked ? "" : "none";
+      }
       draw(body);
     }
 
@@ -237,16 +258,27 @@
       ctx.stroke();
       ctx.setLineDash([]);
 
-      ctx.strokeStyle = "#1c1915";
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      body.angle_deg.forEach((deg, i) => {
-        const x = xOf(deg);
-        const y = yOf(body.db[i]);
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.stroke();
+      function strokeCurve(db, color, width, dash) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = width;
+        ctx.setLineDash(dash);
+        ctx.beginPath();
+        body.angle_deg.forEach((deg, i) => {
+          const x = xOf(deg);
+          const y = yOf(db[i]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      const showCompare = compareBox.checked && body.quantize;
+      if (showCompare) {
+        strokeCurve(body.quantize.continuous.db, "#8a8378", 1.2, [5, 4]);
+        strokeCurve(body.quantize.bit4.db, "#c2410c", 1.4, []);
+      }
+      strokeCurve(body.db, "#1c1915", 1.6, []);
 
       const y3 = yOf(-3);
       const xLeft = xOf(body.beamwidth_left_deg);
@@ -286,11 +318,16 @@
     function reload() {
       thetaLabel.textContent = fmt(theta.value, 1) + "°";
       endLabel.textContent = fmt(end.value, 2);
-      load({ theta: theta.value, end: end.value });
+      load({
+        theta: theta.value,
+        end: end.value,
+        compare: compareBox.checked ? "1" : "0",
+      });
     }
 
     theta.addEventListener("input", reload);
     end.addEventListener("input", reload);
+    compareBox.addEventListener("change", reload);
 
     thetaLabel.textContent = "0.0°";
     endLabel.textContent = "1.00";

@@ -18,6 +18,7 @@ def test_cfar_page_and_detects_a_strong_target():
     assert page.status_code == 200
     assert "检测" in page.text
     assert "门限" in page.text
+    assert "固定门限" in page.text
     response = client.get("/api/cfar", params={"noise": 0.5, "k": 3, "target": 3})
     assert response.status_code == 200
     body = response.json()
@@ -28,3 +29,16 @@ def test_cfar_page_and_detects_a_strong_target():
     weak = client.get("/api/cfar", params={"noise": 1.2, "k": 3, "target": 2})
     assert weak.status_code == 200
     assert weak.json()["detected"] is False
+    assert "fixed_threshold" in body
+
+
+def test_clutter_splits_cfar_and_fixed_verdict():
+    response = client.get(
+        "/api/cfar",
+        params={"noise": 0.5, "k": 3, "target": 2.8, "clutter": 2.0},
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert body["fixed_detected"] is True
+    assert body["detected"] is False
+    assert body["threshold"] > body["fixed_threshold"]

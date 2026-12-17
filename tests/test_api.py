@@ -13,6 +13,7 @@ def test_home_links_to_both_lessons():
     assert 'href="/line"' in response.text
     assert 'href="/plane"' in response.text
     assert 'href="/echo"' in response.text
+    assert 'href="/pulse"' in response.text
     assert 'href="/speed"' in response.text
 
 
@@ -24,6 +25,7 @@ def test_page_is_served():
     assert "固件波位" not in response.text
     assert "权重 × cos(量化角)" in response.text
     assert "权重 × sin(量化角)" in response.text
+    assert "量化对比" in response.text
 
 
 def test_thirty_degrees_returns_bytes_and_peak():
@@ -32,6 +34,14 @@ def test_thirty_degrees_returns_bytes_and_peak():
     body = response.json()
     assert body["code"] == [0, 32, 64, 96] * 4
     assert abs(body["peak_deg"] - 30) <= 0.1
+    assert "quantize" in body
+    assert len(body["quantize"]["bit4"]["db"]) == 1801
+
+
+def test_beam_compare_can_be_turned_off():
+    response = client.get("/api/beam", params={"theta": 0, "compare": 0})
+    assert response.status_code == 200
+    assert "quantize" not in response.json()
 
 
 def test_end_weight_changes_the_pattern_and_reports_amplitudes():

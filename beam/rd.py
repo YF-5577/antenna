@@ -14,8 +14,8 @@ N_CHIRPS = 32
 RANGE_MIN_M = 40.0
 RANGE_MAX_M = 520.0
 N_RANGE = 96
-_MIN_SPEED = -40.0
-_MAX_SPEED = 40.0
+_MIN_SPEED = -80.0
+_MAX_SPEED = 80.0
 CFAR_GUARD = 1
 CFAR_REF = 4
 
@@ -37,6 +37,10 @@ class Rd:
     coherence_gain_db: float
     peak_range_m: float
     peak_velocity_m_s: float
+    apparent_velocity_m_s: float
+    apparent_velocity2_m_s: float
+    velocity_folded: bool
+    velocity2_folded: bool
     cut_range_index: int
     cut_doppler_index: int
     cut_power: float
@@ -87,6 +91,17 @@ def _index_nearest(axis: np.ndarray, value: float) -> int:
     return int(np.argmin(np.abs(axis - value)))
 
 
+def alias_velocity_m_s(speed_m_s: float, v_unambig: float) -> float:
+    """慢时间 FFT 可分辨窗内的折叠速度（±v_unambig）。"""
+    span = 2.0 * v_unambig
+    if span <= 0:
+        return float(speed_m_s)
+    wrapped = math.fmod(float(speed_m_s) + v_unambig, span)
+    if wrapped < 0:
+        wrapped += span
+    return wrapped - v_unambig
+
+
 def from_rd(
     range_m: float,
     speed_m_s: float,
@@ -105,7 +120,7 @@ def from_rd(
     if distance < RANGE_MIN_M or distance > RANGE_MAX_M:
         raise ValueError(f"距离必须在 {RANGE_MIN_M:.0f} 到 {RANGE_MAX_M:.0f} m")
     if speed < _MIN_SPEED or speed > _MAX_SPEED:
-        raise ValueError("速度必须在 -40 到 40 m/s")
+        raise ValueError("速度必须在 -80 到 80 m/s")
     if level < 0.1 or level > 1.0:
         raise ValueError("幅度必须在 0.1 到 1")
     if floor < 0.0 or floor > 0.5:
@@ -122,7 +137,7 @@ def from_rd(
         if second_range < RANGE_MIN_M or second_range > RANGE_MAX_M:
             raise ValueError(f"目标 2 距离必须在 {RANGE_MIN_M:.0f} 到 {RANGE_MAX_M:.0f} m")
         if second_speed < _MIN_SPEED or second_speed > _MAX_SPEED:
-            raise ValueError("目标 2 速度必须在 -40 到 40 m/s")
+            raise ValueError("目标 2 速度必须在 -80 到 80 m/s")
         if second_level > 1.0:
             raise ValueError("目标 2 幅度必须在 0 到 1")
     else:
@@ -155,8 +170,13 @@ def from_rd(
     power_norm = power / peak if peak > 0 else power
     power_map = power_norm.T + floor
 
+    apparent_v = alias_velocity_m_s(speed, v_unambig)
+    folded = abs(speed) > v_unambig + 0.05
+    apparent_v2 = alias_velocity_m_s(second_speed, v_unambig) if second_range is not None else 0.0
+    folded2 = second_range is not None and abs(second_speed) > v_unambig + 0.05
+
     cut_ri = _index_nearest(range_axis, distance)
-    cut_vi = _index_nearest(velocity_axis, speed)
+    cut_vi = _index_nearest(velocity_axis, apparent_v)
     range_line = power_map[:, cut_vi]
     noise_est, threshold, detected = _ca_cfar_1d(
         range_line, cut_ri, CFAR_GUARD, CFAR_REF, factor
@@ -185,6 +205,10 @@ def from_rd(
         coherence_gain_db=gain,
         peak_range_m=float(range_axis[peak_range]),
         peak_velocity_m_s=float(velocity_axis[peak_pulse]),
+        apparent_velocity_m_s=apparent_v,
+        apparent_velocity2_m_s=apparent_v2,
+        velocity_folded=folded,
+        velocity2_folded=folded2,
         cut_range_index=cut_ri,
         cut_doppler_index=cut_vi,
         cut_power=cut_power,

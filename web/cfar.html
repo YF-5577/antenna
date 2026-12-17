@@ -69,6 +69,7 @@
     <a href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
+    <a href="/pulse">脉冲对比</a>
     <a href="/compress">脉压</a>
     <a href="/speed">速度</a>
     <a href="/rd">RD</a>
@@ -77,7 +78,7 @@
     <a href="/chain">串联</a>
   </nav>
   <h1>检测</h1>
-  <p class="lead">距离、速度算完之后，每一格有一个强度。CFAR 用旁边的噪声定门限，中间格过线才算有目标。一维入门在这页；二维 <a href="/rd">RD 图</a> 上可对目标亮点做同样判断。</p>
+  <p class="lead">中间一格待检。可对比 <strong>CFAR</strong>（旁边平均×k）和 <strong>固定门限</strong>（只拿全场底噪×k）：左侧杂波一抬高，两种判决容易不一样。二维见 <a href="/rd">RD</a>。</p>
 
   <div class="stage">
     <section class="panel">
@@ -94,18 +95,24 @@
           <label for="k">倍数 k <b id="k-label">3.00</b></label>
           <input id="k" type="range" min="1" max="6" step="0.1" value="3">
         </div>
+        <div>
+          <label for="clutter">左侧杂波 <b id="clutter-label">0.00</b></label>
+          <input id="clutter" type="range" min="0" max="3" step="0.1" value="0">
+        </div>
       </div>
       <div class="readout">
-        <div><b id="noise-est">—</b><span>旁边平均噪声</span></div>
-        <div><b id="threshold">—</b><span>门限</span></div>
+        <div><b id="noise-est">—</b><span>CFAR 旁边平均</span></div>
+        <div><b id="threshold">—</b><span>CFAR 门限</span></div>
+        <div><b id="fixed-threshold">—</b><span>固定门限（底噪×k）</span></div>
         <div><b id="cut-power">—</b><span>中间格强度</span></div>
-        <div><b id="verdict" class="verdict">—</b><span>判决</span></div>
+        <div><b id="verdict" class="verdict">—</b><span>CFAR 判决</span></div>
+        <div><b id="fixed-verdict" class="verdict">—</b><span>固定门限判决</span></div>
       </div>
       <p class="error" id="message"></p>
     </section>
     <section class="panel">
       <canvas id="plot" width="720" height="360"></canvas>
-      <p class="legend">横轴是第几格，纵轴是强度。第 8 格待检。橙色横线是门限。绿框 = 报目标，红框 = 不报。</p>
+      <p class="legend">第 8 格待检。橙虚线 = CFAR 门限；灰虚线 = 固定门限。待检格框色按 CFAR 判决。</p>
     </section>
   </div>
 
@@ -115,6 +122,7 @@
       <li><b>门限</b>：k × 旁边平均。噪声大的区域，门限自动抬高。</li>
       <li><b>判决</b>：中间格强度 &gt; 门限 → 有目标；否则当噪声。</li>
       <li><b>目标强度 = 0</b>：当中间没有目标，试把 k 调低，看会不会虚警。</li>
+      <li><b>左侧杂波</b>：模拟旁边区域更吵。CFAR 门限跟着抬；固定门限不变 → 同一弱目标可能「固定能检出、CFAR 漏检」或反过来。</li>
     </ul>
     <p id="formula"></p>
   </section>
@@ -123,6 +131,7 @@
     const noise = document.querySelector("#noise");
     const target = document.querySelector("#target");
     const k = document.querySelector("#k");
+    const clutter = document.querySelector("#clutter");
     const message = document.querySelector("#message");
 
     function fmt(value, digits) {
@@ -133,6 +142,7 @@
       document.querySelector("#noise-label").textContent = fmt(noise.value, 2);
       document.querySelector("#target-label").textContent = fmt(target.value, 2);
       document.querySelector("#k-label").textContent = fmt(k.value, 2);
+      document.querySelector("#clutter-label").textContent = fmt(clutter.value, 2);
     }
 
     async function load() {
@@ -141,6 +151,7 @@
         noise: noise.value,
         k: k.value,
         target: target.value,
+        clutter: clutter.value,
       }));
       const body = await response.json();
       if (!response.ok) {
@@ -150,6 +161,7 @@
       message.textContent = "";
       document.querySelector("#noise-est").textContent = fmt(body.noise_est, 2);
       document.querySelector("#threshold").textContent = fmt(body.threshold, 2);
+      document.querySelector("#fixed-threshold").textContent = fmt(body.fixed_threshold, 2);
       document.querySelector("#cut-power").textContent = fmt(body.power[body.cut_index], 2);
       const verdict = document.querySelector("#verdict");
       if (body.detected) {
@@ -159,9 +171,17 @@
         verdict.textContent = "无目标";
         verdict.className = "verdict no";
       }
+      const fixedVerdict = document.querySelector("#fixed-verdict");
+      if (body.fixed_detected) {
+        fixedVerdict.textContent = "有目标";
+        fixedVerdict.className = "verdict ok";
+      } else {
+        fixedVerdict.textContent = "无目标";
+        fixedVerdict.className = "verdict no";
+      }
       document.querySelector("#formula").textContent =
-        `门限 = ${fmt(body.k, 1)} × ${fmt(body.noise_est, 2)} = ${fmt(body.threshold, 2)}。`
-        + `中间格 ${fmt(body.power[body.cut_index], 2)} ${body.detected ? ">" : "≤"} ${fmt(body.threshold, 2)} → ${body.detected ? "有目标" : "无目标"}。`;
+        `CFAR：${fmt(body.k, 1)}×${fmt(body.noise_est, 2)}=${fmt(body.threshold, 2)} → ${body.detected ? "有" : "无"}。`
+        + ` 固定：${fmt(body.k, 1)}×${fmt(body.noise_level, 2)}=${fmt(body.fixed_threshold, 2)} → ${body.fixed_detected ? "有" : "无"}。`;
       draw(body);
     }
 
@@ -179,7 +199,12 @@
       const plotW = width - left - right;
       const plotH = height - top - bottom;
       const base = top + plotH;
-      const maxPower = Math.max(...body.power, body.threshold, 0.1) * 1.15;
+      const maxPower = Math.max(
+        ...body.power,
+        body.threshold,
+        body.fixed_threshold,
+        0.1,
+      ) * 1.15;
       const gap = 4;
       const barW = (plotW - gap * (body.power.length - 1)) / body.power.length;
       const yOf = (value) => base - (value / maxPower) * plotH;
@@ -206,6 +231,15 @@
       ctx.rotate(-Math.PI / 2);
       ctx.fillText("强度", 0, 0);
       ctx.restore();
+      const fixedY = yOf(body.fixed_threshold);
+      ctx.strokeStyle = "#8a8378";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(left, fixedY);
+      ctx.lineTo(width - right, fixedY);
+      ctx.stroke();
+      ctx.fillStyle = "#8a8378";
+      ctx.fillText("固定 " + fmt(body.fixed_threshold, 2), width - right - 88, fixedY - 6);
       ctx.strokeStyle = "#9a3412";
       ctx.setLineDash([6, 4]);
       ctx.beginPath();
@@ -214,7 +248,7 @@
       ctx.stroke();
       ctx.setLineDash([]);
       ctx.fillStyle = "#9a3412";
-      ctx.fillText("门限 " + fmt(body.threshold, 2), width - right - 72, thresholdY - 6);
+      ctx.fillText("CFAR " + fmt(body.threshold, 2), width - right - 88, thresholdY + 14);
 
       body.power.forEach((value, index) => {
         const x = left + index * (barW + gap);
@@ -250,6 +284,7 @@
     noise.addEventListener("input", refresh);
     target.addEventListener("input", refresh);
     k.addEventListener("input", refresh);
+    clutter.addEventListener("input", refresh);
     refresh();
   </script>
 </body>

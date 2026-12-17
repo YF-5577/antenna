@@ -71,6 +71,7 @@
     <a href="/line">一条线</a>
     <a href="/plane">一个面</a>
     <a href="/echo">回波</a>
+    <a href="/pulse">脉冲对比</a>
     <a href="/compress">脉压</a>
     <a href="/speed">速度</a>
     <a class="here" href="/rd">RD</a>
@@ -79,7 +80,7 @@
     <a href="/chain">串联</a>
   </nav>
   <h1>距离–多普勒</h1>
-  <p class="lead">纵轴距离、横轴速度，一个目标一个亮点。可对<strong>目标 1</strong>做 CFAR（方框）；可选<strong>目标 2</strong>看双目标与强目标抬高旁瓣门限（遮蔽）。</p>
+  <p class="lead">纵轴距离、横轴速度，一个目标一个亮点。速度滑块是<strong>真实速度</strong>；超过不模糊极限会在图上<strong>折叠</strong>到反号。可对目标 1 做 CFAR；可选目标 2 看遮蔽。</p>
 
   <div class="stage">
     <section class="panel">
@@ -88,8 +89,8 @@
           <h2 class="section">目标 1（CUT）</h2>
           <label for="range">距离 <b id="range-label">150 m</b></label>
           <input id="range" type="range" min="40" max="520" step="5" value="150">
-          <label for="speed">速度 <b id="speed-label">0 m/s</b></label>
-          <input id="speed" type="range" min="-40" max="40" step="1" value="0">
+          <label for="speed">真实速度 <b id="speed-label">0 m/s</b></label>
+          <input id="speed" type="range" min="-80" max="80" step="1" value="0">
           <label for="amp1">幅度 <b id="amp1-label">0.50</b></label>
           <input id="amp1" type="range" min="0.1" max="1" step="0.05" value="0.5">
         </section>
@@ -99,7 +100,7 @@
           <label for="range2">距离 <b id="range2-label">300 m</b></label>
           <input id="range2" type="range" min="40" max="520" step="5" value="300" disabled>
           <label for="speed2">速度 <b id="speed2-label">-8 m/s</b></label>
-          <input id="speed2" type="range" min="-40" max="40" step="1" value="-8" disabled>
+          <input id="speed2" type="range" min="-80" max="80" step="1" value="-8" disabled>
           <label for="amp2">幅度 <b id="amp2-label">1.00</b></label>
           <input id="amp2" type="range" min="0.2" max="1" step="0.05" value="1" disabled>
         </section>
@@ -116,11 +117,13 @@
         </div>
       </div>
       <div class="readout">
+        <div><b id="v-unambig">—</b><span>不模糊速度 ±</span></div>
         <div><b id="peak-r">—</b><span>峰读距离</span></div>
-        <div><b id="peak-v">—</b><span>峰读速度</span></div>
+        <div><b id="peak-v">—</b><span>峰读速度（图上）</span></div>
         <div><b id="thresh">—</b><span>门限 k×旁边平均</span></div>
         <div><b id="verdict" class="verdict">—</b><span>亮点 CUT 判定</span></div>
       </div>
+      <p class="error" id="fold-msg" style="display:none"></p>
       <p class="error" id="message"></p>
     </section>
     <section class="panel">
@@ -135,6 +138,7 @@
       <li><b>CFAR</b>：在亮点所在<strong>速度列</strong>上，沿距离取左右参考格（各去保护格），平均 × k 为门限。</li>
       <li><b>判定</b>：CUT 功率 &gt; 门限 → 报目标；否则漏检。</li>
       <li><b>遮蔽</b>：把目标 2 调亮、距离靠拢目标 1，旁瓣会抬高参考单元 → 目标 1 易漏检。</li>
+      <li><b>速度折叠</b>：PRI 167 µs 时大约只能认 ±43 m/s；滑块设 60 m/s 时亮点会折到约 −27 m/s 一侧。</li>
       <li>一维入门见 <a href="/cfar">检测</a> 页。</li>
     </ul>
     <p id="formula"></p>
@@ -194,8 +198,21 @@
         return;
       }
       message.textContent = "";
+      const vu = body.unambiguous_velocity_m_s;
+      document.querySelector("#v-unambig").textContent = "±" + fmt(vu, 1) + " m/s";
       document.querySelector("#peak-r").textContent = fmt(body.peak_range_m, 1) + " m";
       document.querySelector("#peak-v").textContent = fmt(body.peak_velocity_m_s, 1) + " m/s";
+      const foldMsg = document.querySelector("#fold-msg");
+      if (body.velocity_folded) {
+        foldMsg.style.display = "";
+        foldMsg.textContent =
+          "速度已折叠：真实 " + fmt(body.speed_m_s, 0) + " m/s，图上约 "
+          + fmt(body.apparent_velocity_m_s, 1) + " m/s（峰读 "
+          + fmt(body.peak_velocity_m_s, 1) + " m/s）。";
+      } else {
+        foldMsg.style.display = "none";
+        foldMsg.textContent = "";
+      }
       document.querySelector("#thresh").textContent = fmt(body.threshold, 3);
       const verdict = document.querySelector("#verdict");
       if (body.detected) {
@@ -265,6 +282,22 @@
       ctx.fillText(fmt(r0, 0) + " m", 4, top + plotH);
       ctx.fillText(fmt(r1, 0) + " m", 4, top + 12);
 
+      const vu = body.unambiguous_velocity_m_s;
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = "#9a3412";
+      ctx.lineWidth = 1;
+      for (const vLine of [-vu, vu]) {
+        if (vLine >= v0 && vLine <= v1) {
+          const x = xOf(vLine);
+          ctx.beginPath();
+          ctx.moveTo(x, top);
+          ctx.lineTo(x, top + plotH);
+          ctx.stroke();
+        }
+      }
+      ctx.setLineDash([]);
+      ctx.lineWidth = 1;
+
       const cellW = plotW / nV;
       const cellH = plotH / nR;
       const cri = body.cut_range_index;
@@ -276,7 +309,7 @@
       ctx.strokeRect(bx, by, cellW, cellH);
       if (body.range2_m != null && body.amplitude2 > 0.05) {
         const ri2 = nearestIndex(ranges, body.range2_m);
-        const vi2 = nearestIndex(velocities, body.speed2_m_s);
+        const vi2 = nearestIndex(velocities, body.apparent_velocity2_m_s);
         const x2 = left + vi2 * cellW;
         const y2 = top + plotH - (ri2 + 1) * cellH;
         ctx.setLineDash([4, 3]);

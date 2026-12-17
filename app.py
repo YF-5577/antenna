@@ -21,7 +21,9 @@ from beam.cfar import from_cfar
 from beam.echo import from_range
 from beam.pattern import cut, element_weights
 from beam.phase import from_angle
+from beam.quantize_compare import from_quantize_compare, pattern_payload
 from beam.plane import cut_plane, from_plane, plane_weights
+from beam.pulse_compare import from_pulse_compare, mode_payload
 from beam.rd import from_rd
 from beam.speed import from_speed
 
@@ -55,6 +57,11 @@ def echo_page() -> FileResponse:
 @app.get("/compress")
 def compress_page() -> FileResponse:
     return FileResponse(_WEB / "compress.html")
+
+
+@app.get("/pulse")
+def pulse_page() -> FileResponse:
+    return FileResponse(_WEB / "pulse.html")
 
 
 @app.get("/speed")
@@ -105,7 +112,7 @@ def angle(beam_deg: float, target_deg: float) -> dict:
 
 
 @app.get("/api/beam")
-def beam(theta: float, end: float = 1.0) -> dict:
+def beam(theta: float, end: float = 1.0, compare: int = 1) -> dict:
     try:
         row = from_angle(theta)
         amplitudes = element_weights(end)
@@ -113,7 +120,7 @@ def beam(theta: float, end: float = 1.0) -> dict:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     pattern = cut(row.code, row.commanded_deg, amplitudes)
-    return {
+    payload = {
         "commanded_deg": row.commanded_deg,
         "delta_deg": row.delta_deg,
         "ideal_deg": [round(value, 3) for value in row.ideal_deg],
@@ -132,6 +139,14 @@ def beam(theta: float, end: float = 1.0) -> dict:
         "db": [round(value, 2) for value in pattern.db],
         "spacing_mm": round(_SPACING_MM, 3),
     }
+    if compare:
+        triple = from_quantize_compare(theta, end)
+        payload["quantize"] = {
+            "continuous": pattern_payload(triple.continuous),
+            "bit7": pattern_payload(triple.bit7),
+            "bit4": pattern_payload(triple.bit4),
+        }
+    return payload
 
 
 @app.get("/api/plane")
@@ -161,6 +176,21 @@ def plane(az: float, el: float, end: float = 1.0) -> dict:
         "sidelobe_el_deg": pattern.sidelobe_el_deg,
         "angle_deg": list(pattern.az_deg),
         "db": [[round(value, 1) for value in row] for row in pattern.db],
+    }
+
+
+@app.get("/api/pulse")
+def pulse_api(range_m: float, amplitude: float = 1.0, window: int = 0) -> dict:
+    try:
+        row = from_pulse_compare(range_m, amplitude, window=bool(window))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "range_m": row.range_m,
+        "amplitude": row.amplitude,
+        "short": mode_payload(row.short),
+        "long_plain": mode_payload(row.long_plain),
+        "lfm": mode_payload(row.lfm),
     }
 
 
@@ -242,6 +272,10 @@ def rd(
         "coherence_gain_db": round(row.coherence_gain_db, 2),
         "peak_range_m": round(row.peak_range_m, 2),
         "peak_velocity_m_s": round(row.peak_velocity_m_s, 2),
+        "apparent_velocity_m_s": round(row.apparent_velocity_m_s, 2),
+        "apparent_velocity2_m_s": round(row.apparent_velocity2_m_s, 2),
+        "velocity_folded": row.velocity_folded,
+        "velocity2_folded": row.velocity2_folded,
         "cut_range_index": row.cut_range_index,
         "cut_doppler_index": row.cut_doppler_index,
         "cut_power": round(row.cut_power, 4),
@@ -279,20 +313,28 @@ def speed(speed_m_s: float) -> dict:
 
 
 @app.get("/api/cfar")
-def cfar(noise: float, k: float = 3.0, target: float = 3.0) -> dict:
+def cfar(
+    noise: float,
+    k: float = 3.0,
+    target: float = 3.0,
+    clutter: float = 0.0,
+) -> dict:
     try:
-        row = from_cfar(noise, k, target)
+        row = from_cfar(noise, k, target, clutter)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
         "noise_level": row.noise_level,
         "k": row.k,
         "target": row.target,
+        "clutter": row.clutter,
         "cut_index": row.cut_index,
         "power": [round(value, 3) for value in row.power],
         "noise_est": round(row.noise_est, 4),
         "threshold": round(row.threshold, 4),
         "detected": row.detected,
+        "fixed_threshold": round(row.fixed_threshold, 4),
+        "fixed_detected": row.fixed_detected,
     }
 
 
