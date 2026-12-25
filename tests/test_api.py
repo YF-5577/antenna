@@ -15,6 +15,7 @@ def test_home_links_to_both_lessons():
     assert 'href="/echo"' in response.text
     assert 'href="/pulse"' in response.text
     assert 'href="/speed"' in response.text
+    assert 'href="/sim"' in response.text
 
 
 def test_page_is_served():

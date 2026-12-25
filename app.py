@@ -25,6 +25,7 @@ from beam.quantize_compare import from_quantize_compare, pattern_payload
 from beam.plane import cut_plane, from_plane, plane_weights
 from beam.pulse_compare import from_pulse_compare, mode_payload
 from beam.rd import from_rd
+from beam.sim import from_sim
 from beam.speed import from_speed
 
 app = FastAPI(title="相控阵指向")
@@ -87,6 +88,11 @@ def angle_page() -> FileResponse:
 @app.get("/chain")
 def chain_page() -> FileResponse:
     return FileResponse(_WEB / "chain.html")
+
+
+@app.get("/sim")
+def sim_page() -> FileResponse:
+    return FileResponse(_WEB / "sim.html")
 
 
 @app.get("/api/angle")
@@ -335,6 +341,82 @@ def cfar(
         "detected": row.detected,
         "fixed_threshold": round(row.fixed_threshold, 4),
         "fixed_detected": row.fixed_detected,
+    }
+
+
+@app.get("/api/sim")
+def sim_api(
+    range_m: float,
+    speed_m_s: float,
+    target_deg: float = 0.0,
+    beam_deg: float = 0.0,
+    amplitude: float = 1.0,
+    noise: float = 0.04,
+    k: float = 3.0,
+    target_el_deg: float = 0.0,
+    beam_el_deg: float = 0.0,
+) -> dict:
+    try:
+        row = from_sim(
+            range_m,
+            speed_m_s,
+            target_deg,
+            beam_deg,
+            amplitude,
+            noise,
+            k,
+            target_el_deg=target_el_deg,
+            beam_el_deg=beam_el_deg,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {
+        "range_m": row.range_m,
+        "speed_m_s": row.speed_m_s,
+        "target_deg": row.target_deg,
+        "beam_deg": row.beam_deg,
+        "target_el_deg": row.target_el_deg,
+        "beam_el_deg": row.beam_el_deg,
+        "amplitude": row.amplitude,
+        "noise": row.noise,
+        "k": row.k,
+        "n_pulses": row.n_pulses,
+        "n_elements": row.n_elements,
+        "n_samples": row.n_samples,
+        "sample_hz": row.sample_hz,
+        "cube_shape": list(row.cube_shape),
+        "peak_range_m": round(row.peak_range_m, 2),
+        "peak_velocity_m_s": round(row.peak_velocity_m_s, 2),
+        "apparent_velocity_m_s": round(row.apparent_velocity_m_s, 2),
+        "velocity_folded": row.velocity_folded,
+        "peak_power": round(row.peak_power, 4),
+        "detected": row.detected,
+        "noise_est": round(row.noise_est, 4),
+        "threshold": round(row.threshold, 4),
+        "cut_power": round(row.cut_power, 4),
+        "n_range": row.n_range,
+        "n_doppler": row.n_doppler,
+        "resolution_m": round(row.resolution_m, 3),
+        "velocity_resolution_m_s": round(row.velocity_resolution_m_s, 3),
+        "unambiguous_velocity_m_s": round(row.unambiguous_velocity_m_s, 2),
+        "element_i": list(row.element_i),
+        "element_q": list(row.element_q),
+        "beam_i": list(row.beam_i),
+        "beam_q": list(row.beam_q),
+        "profile_range_m": list(row.profile_range_m),
+        "profile_db": list(row.profile_db),
+        "range_m_axis": list(row.range_m_axis),
+        "velocity_m_s": list(row.velocity_m_s),
+        "rd_db": [list(line) for line in row.rd_db],
+        "cut_range_index": row.cut_range_index,
+        "cut_doppler_index": row.cut_doppler_index,
+        "slice_db": list(row.slice_db),
+        "threshold_db": row.threshold_db,
+        "noise_db": row.noise_db,
+        "delay_us": row.delay_us,
+        "pattern_az_deg": list(row.pattern_az_deg),
+        "pattern_el_deg": list(row.pattern_el_deg),
+        "pattern_db": [list(line) for line in row.pattern_db],
     }
 
 

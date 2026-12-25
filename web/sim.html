@@ -1,0 +1,784 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>仿真</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #1c1915;
+      --muted: #5c564c;
+      --line: #d9d2c5;
+      --paper: #f7f4ee;
+      --card: #fffdf9;
+      --accent: #9a3412;
+      --ok: #1d4e89;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0 auto;
+      max-width: 1180px;
+      padding: 28px 20px 56px;
+      font: 16px/1.55 "Avenir Next", "PingFang SC", "Noto Sans SC", sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+    nav { display: flex; flex-wrap: wrap; gap: 18px; margin: 0 0 18px; }
+    nav a { color: var(--muted); text-decoration: none; }
+    nav a.here { color: var(--ink); font-weight: 650; border-bottom: 2px solid var(--accent); }
+    h1 { font-size: 28px; font-weight: 650; margin: 0 0 6px; }
+    p.lead { margin: 0 0 20px; color: var(--muted); max-width: 62em; }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .layout {
+      display: grid;
+      grid-template-columns: 290px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    aside { position: sticky; top: 16px; }
+    label { display: block; font-size: 13px; color: var(--muted); margin-bottom: 4px; }
+    label b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    input[type="range"] { width: 100%; }
+    .controls { display: grid; gap: 10px; }
+    .readout { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+    .readout div { border-top: 2px solid var(--accent); padding-top: 6px; }
+    .readout b { display: block; font-size: 19px; font-variant-numeric: tabular-nums; }
+    .readout span { color: var(--muted); font-size: 12px; }
+    .verdict.ok { color: var(--ok); font-weight: 650; }
+    .verdict.no { color: var(--accent); font-weight: 650; }
+    .error { color: var(--accent); min-height: 1.3em; font-size: 13px; margin: 8px 0 0; }
+
+    .steps { display: grid; gap: 16px; }
+    .step header { display: flex; align-items: baseline; gap: 10px; margin-bottom: 2px; }
+    .step .num {
+      flex: none;
+      width: 24px; height: 24px; border-radius: 50%;
+      background: var(--accent); color: #fff;
+      font-size: 13px; font-weight: 650;
+      display: grid; place-items: center;
+    }
+    .step h2 { font-size: 17px; margin: 0; font-weight: 650; }
+    .step .answer { margin: 8px 0 12px; color: var(--muted); font-size: 15px; }
+    .step .answer b { color: var(--ink); font-variant-numeric: tabular-nums; }
+    .step canvas { width: 100%; display: block; }
+    .step .legend { margin: 8px 0 0; color: var(--muted); font-size: 13.5px; }
+    .aim { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+    @media (max-width: 700px) { .aim { grid-template-columns: 1fr; } }
+    .notes { margin: 16px 0 0; padding-left: 1.2em; color: var(--muted); font-size: 14px; }
+    .notes li { margin: 6px 0; }
+    @media (max-width: 880px) {
+      .layout { grid-template-columns: 1fr; }
+      aside { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="/">总览</a>
+    <a href="/line">一条线</a>
+    <a href="/plane">一个面</a>
+    <a href="/echo">回波</a>
+    <a href="/pulse">脉冲对比</a>
+    <a href="/compress">脉压</a>
+    <a href="/speed">速度</a>
+    <a href="/rd">RD</a>
+    <a href="/cfar">检测</a>
+    <a href="/angle">测角</a>
+    <a href="/chain">串联</a>
+    <a class="here" href="/sim">仿真</a>
+  </nav>
+
+  <h1>仿真</h1>
+  <p class="lead">同一份 IQ 立方（32 脉冲 × <b>4×4 面阵</b> × 快时间），一路走到底。下面按四个问题排：<b>回波什么时候到</b> → <b>长脉冲怎么变成尖峰</b> → <b>速度藏在哪里</b> → <b>该不该信这个点</b>。左边拖参数，四张图一起变。</p>
+
+  <div class="layout">
+    <aside class="panel">
+      <div class="controls">
+        <div>
+          <label for="range">目标距离 <b id="range-label">150 m</b></label>
+          <input id="range" type="range" min="40" max="520" step="5" value="150">
+        </div>
+        <div>
+          <label for="speed">目标速度 <b id="speed-label">20 m/s</b></label>
+          <input id="speed" type="range" min="-80" max="80" step="1" value="20">
+        </div>
+        <div>
+          <label for="target">目标方位 <b id="target-label">0°</b></label>
+          <input id="target" type="range" min="-60" max="60" step="1" value="0">
+        </div>
+        <div>
+          <label for="target-el">目标俯仰 <b id="target-el-label">0°</b></label>
+          <input id="target-el" type="range" min="-60" max="60" step="1" value="0">
+        </div>
+        <div>
+          <label for="beam">波束方位 <b id="beam-label">0°</b></label>
+          <input id="beam" type="range" min="-60" max="60" step="1" value="0">
+        </div>
+        <div>
+          <label for="beam-el">波束俯仰 <b id="beam-el-label">0°</b></label>
+          <input id="beam-el" type="range" min="-60" max="60" step="1" value="0">
+        </div>
+        <div>
+          <label for="amp">幅度 <b id="amp-label">1.00</b></label>
+          <input id="amp" type="range" min="0.2" max="1" step="0.05" value="1">
+        </div>
+        <div>
+          <label for="noise">噪声 <b id="noise-label">0.04</b></label>
+          <input id="noise" type="range" min="0" max="0.3" step="0.01" value="0.04">
+        </div>
+        <div>
+          <label for="k">门限 k <b id="k-label">3.0</b></label>
+          <input id="k" type="range" min="1" max="10" step="0.5" value="3">
+        </div>
+      </div>
+      <div class="readout">
+        <div><b id="cube">—</b><span>IQ 立方形状</span></div>
+        <div><b id="peak-r">—</b><span>测得距离</span></div>
+        <div><b id="peak-v">—</b><span>测得速度</span></div>
+        <div><b id="verdict" class="verdict">—</b><span>CFAR 判决</span></div>
+      </div>
+      <p class="error" id="fold"></p>
+      <p class="error" id="message"></p>
+    </aside>
+
+    <section class="steps">
+      <article class="panel step">
+        <header><span class="num">0</span><h2>波束指向</h2></header>
+        <p class="answer">波束当前指在 <b id="a-beam">—</b>，目标在 <b id="a-target">—</b>。两处偏开多少，决定了后面四张图里的信号有多强。</p>
+        <div class="aim">
+          <div>
+            <canvas id="pattern" height="300"></canvas>
+            <p class="legend">方位–俯仰热力图。亮的地方是主瓣。实线十字是波束指向，空心圈是目标。把波束拖到圈上，信号最强。</p>
+          </div>
+          <div>
+            <canvas id="beam3d" height="300"></canvas>
+            <p class="legend">阵面朝上看。4×4 个方块是阵元，中间伸出的锥是波束，圆点是目标。</p>
+          </div>
+        </div>
+      </article>
+
+      <article class="panel step">
+        <header><span class="num">1</span><h2>回波什么时候到</h2></header>
+        <p class="answer">目标在 <b id="a-range">—</b>。信号跑个来回要 <b id="a-delay">—</b>，回波就从这一刻开始响。测距量的是「晚到多久」，不是「多响」。横轴下面那排刻度已经换算成距离了。</p>
+        <canvas id="echo" height="230"></canvas>
+        <p class="legend">只画开头 4 µs，黑线是 I、蓝线是 Q。左边贴着零线的一段是还没收到回波，蓝虚线是回波前沿。距离拖远，虚线往右走。回波本身持续 30 µs，右边画出界了。</p>
+      </article>
+
+      <article class="panel step">
+        <header><span class="num">2</span><h2>长脉冲怎么变成尖峰</h2></header>
+        <p class="answer">30 µs 的长脉冲糊成一片，压完只剩一个 <b id="a-res">—</b> 宽的尖峰，尖峰落在 <b id="a-peak">—</b>。距离就是从尖峰位置读出来的。</p>
+        <canvas id="profile" height="220"></canvas>
+        <p class="legend">横轴距离，纵轴 dB。竖虚线是设定距离，尖峰在它上面就说明测对了。</p>
+      </article>
+
+      <article class="panel step">
+        <header><span class="num">3</span><h2>速度藏在哪里</h2></header>
+        <p class="answer">一个脉冲只能测距。连着发 <b>32</b> 个脉冲，看同一点在脉冲之间的相位转多快，就得到速度。这一格是 <b id="a-vel">—</b>。</p>
+        <canvas id="rd" height="300"></canvas>
+        <p class="legend">横轴速度、纵轴距离，越亮越强。十字是目标。速度分辨率约 <b id="a-vres">—</b>，超过 ±43 m/s 会折叠。</p>
+      </article>
+
+      <article class="panel step">
+        <header><span class="num">4</span><h2>该不该信这个点</h2></header>
+        <p class="answer">亮不等于有目标。沿距离切一刀，拿目标两边的格子估噪声底，再乘 k 得到门限。这一格比噪声底高 <b id="a-snr">—</b>，门限要 <b id="a-th">—</b>。</p>
+        <canvas id="cfar" height="220"></canvas>
+        <p class="legend">曲线是这一行的功率。灰虚线是噪声底，红虚线是门限，越过门限才算检出。</p>
+      </article>
+    </section>
+  </div>
+
+  <section class="panel" style="margin-top:16px">
+    <ul class="notes">
+      <li><b>和分课页的差别</b>：这里不是各课各算各的。同一块 IQ 往下走，波束指偏了，后面每一步都会跟着变弱。</li>
+      <li><b>阵面</b>：4×4 面阵，半波长间距。方位和俯仰是两个独立的指向角，各管一维。</li>
+      <li><b>零陷</b>：波束指到 (30°, 30°) 时，(0°, 0°) 正好是零陷——相邻阵元相位差正好 90°，四个阵元完全抵消。这是几何结果，不是 bug。</li>
+      <li><b>第一版</b>：一个点目标、无杂波、无跟踪、不测角。分课页仍可单独打开。</li>
+    </ul>
+  </section>
+
+  <script>
+    const ids = ["range", "speed", "target", "target-el", "beam", "beam-el", "amp", "noise", "k"];
+    const el = Object.fromEntries(ids.map((id) => [id, document.querySelector("#" + id)]));
+    const message = document.querySelector("#message");
+    const MUTED = "#5c564c";
+    const GRID = "#e6e0d6";
+    const ACCENT = "#9a3412";
+    const OK = "#1d4e89";
+
+    function fmt(value, digits) {
+      return Number(value).toFixed(digits);
+    }
+
+    function showLabels() {
+      document.querySelector("#range-label").textContent = fmt(el.range.value, 0) + " m";
+      document.querySelector("#speed-label").textContent = fmt(el.speed.value, 0) + " m/s";
+      document.querySelector("#target-label").textContent = fmt(el.target.value, 0) + "°";
+      document.querySelector("#target-el-label").textContent = fmt(el["target-el"].value, 0) + "°";
+      document.querySelector("#beam-label").textContent = fmt(el.beam.value, 0) + "°";
+      document.querySelector("#beam-el-label").textContent = fmt(el["beam-el"].value, 0) + "°";
+      document.querySelector("#amp-label").textContent = fmt(el.amp.value, 2);
+      document.querySelector("#noise-label").textContent = fmt(el.noise.value, 2);
+      document.querySelector("#k-label").textContent = fmt(el.k.value, 1);
+    }
+
+    async function load() {
+      showLabels();
+      const response = await fetch("/api/sim?" + new URLSearchParams({
+        range_m: el.range.value,
+        speed_m_s: el.speed.value,
+        target_deg: el.target.value,
+        target_el_deg: el["target-el"].value,
+        beam_deg: el.beam.value,
+        beam_el_deg: el["beam-el"].value,
+        amplitude: el.amp.value,
+        noise: el.noise.value,
+        k: el.k.value,
+      }));
+      const body = await response.json();
+      if (!response.ok) {
+        message.textContent = body.detail || "请求失败";
+        return;
+      }
+      message.textContent = "";
+      document.querySelector("#cube").textContent = body.cube_shape.join(" × ");
+      document.querySelector("#peak-r").textContent = fmt(body.peak_range_m, 1) + " m";
+      document.querySelector("#peak-v").textContent = fmt(body.peak_velocity_m_s, 1) + " m/s";
+      const verdict = document.querySelector("#verdict");
+      verdict.textContent = body.detected ? "检出目标" : "未过门限";
+      verdict.className = "verdict " + (body.detected ? "ok" : "no");
+      const fold = document.querySelector("#fold");
+      fold.textContent = body.velocity_folded
+        ? ("速度已折叠：真实 " + fmt(body.speed_m_s, 0) + " m/s，图上约 " + fmt(body.apparent_velocity_m_s, 1) + " m/s")
+        : "";
+      fillAnswers(body);
+      drawPattern(body);
+      drawBeam3d(body);
+      drawEcho(body);
+      drawProfile(body);
+      drawRd(body);
+      drawCfar(body);
+    }
+
+    function fillAnswers(body) {
+      document.querySelector("#a-beam").textContent =
+        "(" + fmt(body.beam_deg, 0) + "°, " + fmt(body.beam_el_deg, 0) + "°)";
+      document.querySelector("#a-target").textContent =
+        "(" + fmt(body.target_deg, 0) + "°, " + fmt(body.target_el_deg, 0) + "°)";
+      document.querySelector("#a-range").textContent = fmt(body.range_m, 0) + " m 外";
+      document.querySelector("#a-delay").textContent = fmt(body.delay_us, 2) + " µs";
+      document.querySelector("#a-res").textContent = fmt(body.resolution_m, 1) + " m";
+      document.querySelector("#a-peak").textContent = fmt(body.peak_range_m, 1) + " m";
+      document.querySelector("#a-vel").textContent = fmt(body.peak_velocity_m_s, 1) + " m/s";
+      document.querySelector("#a-vres").textContent = fmt(body.velocity_resolution_m_s, 1) + " m/s";
+      const snr = body.cut_power > 0 && body.noise_est > 0
+        ? 10 * Math.log10(body.cut_power / body.noise_est)
+        : 0;
+      const need = body.cut_power > 0 && body.threshold > 0
+        ? 10 * Math.log10(body.threshold / body.noise_est)
+        : 0;
+      document.querySelector("#a-snr").textContent = fmt(snr, 1) + " dB";
+      document.querySelector("#a-th").textContent = fmt(need, 1) + " dB";
+    }
+
+    function prep(canvas, height) {
+      const dpr = window.devicePixelRatio || 1;
+      const width = canvas.clientWidth || 860;
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+      canvas.style.height = height + "px";
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.font = "12px sans-serif";
+      return { ctx, width, height };
+    }
+
+    function axisLabel(ctx, text, x, y, align) {
+      ctx.fillStyle = MUTED;
+      ctx.textAlign = align || "left";
+      ctx.fillText(text, x, y);
+      ctx.textAlign = "left";
+    }
+
+    // 第 0 张（左）：方位–俯仰热力图
+    function drawPattern(body) {
+      const canvas = document.querySelector("#pattern");
+      const { ctx, width, height } = prep(canvas, 300);
+      const left = 44, right = 14, top = 14, bottom = 40;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const azAxis = body.pattern_az_deg;
+      const elAxis = body.pattern_el_deg;
+      const grid = body.pattern_db;
+      const nAz = azAxis.length;
+      const nEl = elAxis.length;
+      if (!nAz || !nEl) return;
+
+      const image = ctx.createImageData(nAz, nEl);
+      const pixels = image.data;
+      // 用 −25 dB 作色阶底：4×4 面阵的旁瓣在 −11 dB，若用 −40 dB 作底，
+      // 旁瓣会和主瓣一样亮，看不出波束指哪。
+      const floorDb = -25;
+      for (let ei = 0; ei < nEl; ei += 1) {
+        const y = nEl - 1 - ei;
+        for (let ai = 0; ai < nAz; ai += 1) {
+          const level = Math.min(0, Math.max(floorDb, grid[ei][ai]));
+          const mix = (level - floorDb) / -floorDb;
+          const offset = (y * nAz + ai) * 4;
+          pixels[offset] = 243 + (154 - 243) * mix;
+          pixels[offset + 1] = 239 + (52 - 239) * mix;
+          pixels[offset + 2] = 232 + (18 - 232) * mix;
+          pixels[offset + 3] = 255;
+        }
+      }
+      const stamp = document.createElement("canvas");
+      stamp.width = nAz;
+      stamp.height = nEl;
+      stamp.getContext("2d").putImageData(image, 0, 0);
+      ctx.imageSmoothingEnabled = true;
+      ctx.drawImage(stamp, left, top, plotW, plotH);
+      ctx.strokeStyle = "#b8b0a2";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(left, top, plotW, plotH);
+
+      const xOf = (deg) => left + ((deg + 90) / 180) * plotW;
+      const yOf = (deg) => top + ((90 - deg) / 180) * plotH;
+
+      for (const deg of [-90, -45, 0, 45, 90]) {
+        axisLabel(ctx, deg + "°", xOf(deg) - 10, height - 22);
+        axisLabel(ctx, deg + "°", left - 6, yOf(deg) + 4, "right");
+      }
+      axisLabel(ctx, "方位", left + plotW / 2 - 12, height - 6);
+      axisLabel(ctx, "俯仰", left + 4, top + 12);
+
+      // 波束指向：实线十字
+      const bx = xOf(body.beam_deg);
+      const by = yOf(body.beam_el_deg);
+      ctx.strokeStyle = "#1c1915";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(bx - 10, by);
+      ctx.lineTo(bx + 10, by);
+      ctx.moveTo(bx, by - 10);
+      ctx.lineTo(bx, by + 10);
+      ctx.stroke();
+
+      // 目标：空心圈
+      const tx = xOf(body.target_deg);
+      const ty = yOf(body.target_el_deg);
+      ctx.strokeStyle = OK;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(tx, ty, 7, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 两点连线：偏离越大线越长
+      ctx.strokeStyle = "rgba(29, 78, 137, 0.55)";
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // 第 0 张（右）：阵面 + 波束立体示意
+    function drawBeam3d(body) {
+      const canvas = document.querySelector("#beam3d");
+      const { ctx, width, height } = prep(canvas, 300);
+      const cx = width / 2;
+      const baseY = height - 52;
+      const span = Math.min(width, height) * 0.26;
+
+      // 斜投影：把 (方位, 俯仰) 映射到屏幕。
+      // 正前方 (0,0) 朝正上方；方位往右，俯仰往后（屏幕上偏下压缩）。
+      function project(azDeg, elDeg, radius) {
+        const az = (azDeg * Math.PI) / 180;
+        const el = (elDeg * Math.PI) / 180;
+        const x = cx + radius * Math.sin(az) * Math.cos(el);
+        const y = baseY - radius * Math.sin(el) - radius * 0.18 * Math.cos(el) * 0;
+        return { x, y: y - radius * 0.55 * Math.cos(el) * Math.cos(az) };
+      }
+
+      // 阵面：4×4 小方块，斜投影成一个平行四边形
+      const cell = span / 3.2;
+      for (let row = 0; row < 4; row += 1) {
+        for (let col = 0; col < 4; col += 1) {
+          const gx = cx + (col - 1.5) * cell;
+          const gy = baseY + (row - 1.5) * cell * 0.34;
+          ctx.fillStyle = "#efe8db";
+          ctx.strokeStyle = "#b8b0a2";
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.rect(gx - cell * 0.44, gy - cell * 0.14, cell * 0.88, cell * 0.28);
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+
+      // 波束：从阵面中心伸出的一根线 + 喇叭口
+      const tip = project(body.beam_deg, body.beam_el_deg, span * 1.5);
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(cx, baseY);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.stroke();
+
+      // 喇叭口：垂直于波束方向的一小段弧
+      const dx = tip.x - cx;
+      const dy = tip.y - baseY;
+      const len = Math.hypot(dx, dy) || 1;
+      const nx = -dy / len;
+      const ny = dx / len;
+      const mouth = 13;
+      ctx.beginPath();
+      ctx.moveTo(tip.x + nx * mouth, tip.y + ny * mouth);
+      ctx.quadraticCurveTo(
+        tip.x + (dx / len) * 8,
+        tip.y + (dy / len) * 8,
+        tip.x - nx * mouth,
+        tip.y - ny * mouth,
+      );
+      ctx.strokeStyle = "rgba(154, 52, 18, 0.75)";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      // 目标：一个圆点
+      const tgt = project(body.target_deg, body.target_el_deg, span * 1.5);
+      ctx.fillStyle = OK;
+      ctx.beginPath();
+      ctx.arc(tgt.x, tgt.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(29, 78, 137, 0.45)";
+      ctx.setLineDash([3, 3]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(tgt.x, tgt.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 标注
+      axisLabel(ctx, "阵面", cx - 12, baseY + 40);
+      ctx.fillStyle = ACCENT;
+      ctx.fillText("波束", tip.x + 8, tip.y - 6);
+      ctx.fillStyle = OK;
+      ctx.fillText("目标", tgt.x + 8, tgt.y + 14);
+      axisLabel(ctx, "正前方朝上", cx - 34, 16);
+    }
+
+    function drawEcho(body) {
+      const canvas = document.querySelector("#echo");
+      const { ctx, width, height } = prep(canvas, 230);
+      const left = 52, right = 16, top = 16, bottom = 46;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const n = body.beam_i.length;
+      const fs = body.sample_hz || 50e6;
+      const env = body.beam_i.map((v, i) => Math.hypot(v, body.beam_q[i]));
+
+      // 纵轴按"回波段"定标，而不是整段最大值。
+      // 波束偏离大时信号只剩噪声量级，用整段最大值定标会让噪声占满整个高度。
+      const edgeIndex = Math.max(0, Math.round(body.delay_us * 1e-6 * fs));
+      const echoPart = env.slice(edgeIndex);
+      const envMax = Math.max(...(echoPart.length ? echoPart : env), 1e-6);
+
+      // 窗口取 4 µs，正好覆盖 0–600 m 的往返延时
+      const windowUs = 4;
+      const windowN = Math.min(n, Math.round((windowUs * 1e-6) * fs));
+      const xOf = (us) => left + (us / windowUs) * plotW;
+      const mid = top + plotH / 2;
+      const yOf = (value) => mid - (value / envMax) * (plotH / 2 - 6);
+
+      ctx.fillStyle = "#f7f4ee";
+      ctx.fillRect(left, top, plotW, plotH);
+      // 零线
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(left, mid);
+      ctx.lineTo(left + plotW, mid);
+      ctx.stroke();
+
+      // I 和 Q 直接画，稀疏的地方看得出波形，密的地方压成实心块
+      function strokeTrace(series, color, lineWidth) {
+        ctx.beginPath();
+        for (let i = 0; i < windowN; i += 1) {
+          const x = left + (i / Math.max(windowN - 1, 1)) * plotW;
+          const y = yOf(series[i]);
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.strokeStyle = color;
+        ctx.lineWidth = lineWidth;
+        ctx.stroke();
+      }
+      strokeTrace(body.beam_q, "rgba(29, 78, 137, 0.75)", 1);
+      strokeTrace(body.beam_i, "rgba(28, 25, 21, 0.85)", 1);
+
+      // 回波前沿：直接用设定距离换算的时刻。
+      // 不能用"包络超过峰值的 35%"来找——波束偏离大时信号很弱，
+      // 噪声就会越过门限，前沿会被误判到噪声上（曾出现 0.68 µs 的错值）。
+      const edgeUs = body.delay_us;
+      const xEdge = xOf(edgeUs);
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = OK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(xEdge, top);
+      ctx.lineTo(xEdge, top + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // 设定距离，应该和前沿重合
+      const xTrue = xOf(body.delay_us);
+      ctx.strokeStyle = ACCENT;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(xTrue, top + plotH - 9);
+      ctx.lineTo(xTrue, top + plotH);
+      ctx.stroke();
+
+      axisLabel(ctx, "回波到", left + 4, top + 14);
+      axisLabel(ctx, "前沿 " + edgeUs.toFixed(2) + " µs", Math.min(xEdge + 8, left + plotW - 88), top + 14);
+      ctx.fillStyle = "#1c1915";
+      ctx.fillText("I", left + 4, top + 30);
+      ctx.fillStyle = OK;
+      ctx.fillText("Q", left + 16, top + 30);
+
+      // 上排：时间
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(left, top + plotH);
+      ctx.lineTo(left + plotW, top + plotH);
+      ctx.stroke();
+      for (const us of [0, 1, 2, 3, 4]) {
+        const x = xOf(us);
+        ctx.beginPath();
+        ctx.moveTo(x, top + plotH);
+        ctx.lineTo(x, top + plotH + 5);
+        ctx.stroke();
+        axisLabel(ctx, us + " µs", x - 8, top + plotH + 18);
+      }
+      // 下排：换算成距离（4 µs ↔ 600 m）
+      for (const meters of [0, 150, 300, 450, 600]) {
+        const x = xOf((meters / 600) * windowUs);
+        axisLabel(ctx, meters + " m", x - 10, height - 8);
+      }
+      axisLabel(ctx, "→ 换算成距离", left + plotW - 84, height - 8);
+    }
+
+    // 第 2 步：脉压距离像
+    function drawProfile(body) {
+      const canvas = document.querySelector("#profile");
+      const { ctx, width, height } = prep(canvas, 220);
+      const left = 52, right = 14, top = 14, bottom = 28;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const xs = body.profile_range_m;
+      const ys = body.profile_db;
+      if (!xs.length) return;
+      const x0 = xs[0], x1 = xs[xs.length - 1];
+      const xOf = (r) => left + ((r - x0) / Math.max(x1 - x0, 1)) * plotW;
+      const yOf = (db) => top + ((0 - db) / 40) * plotH;
+
+      ctx.strokeStyle = GRID;
+      for (const db of [0, -20, -40]) {
+        const y = yOf(db);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + plotW, y);
+        ctx.stroke();
+        axisLabel(ctx, db + " dB", left - 6, y + 4, "right");
+      }
+
+      ctx.beginPath();
+      ys.forEach((db, i) => {
+        const x = xOf(xs[i]);
+        const y = yOf(Math.max(db, -40));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = "#1c1915";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = MUTED;
+      const xm = xOf(Math.min(Math.max(body.range_m, x0), x1));
+      ctx.beginPath();
+      ctx.moveTo(xm, top);
+      ctx.lineTo(xm, top + plotH);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const xp = xOf(Math.min(Math.max(body.peak_range_m, x0), x1));
+      ctx.fillStyle = ACCENT;
+      ctx.beginPath();
+      ctx.arc(xp, yOf(0), 3.5, 0, Math.PI * 2);
+      ctx.fill();
+      axisLabel(ctx, "尖峰 " + fmt(body.peak_range_m, 1) + " m", Math.min(xp + 8, left + plotW - 90), top + 12);
+
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(left, top + plotH);
+      ctx.lineTo(left + plotW, top + plotH);
+      ctx.stroke();
+      axisLabel(ctx, fmt(x0, 0) + " m", left, height - 8);
+      axisLabel(ctx, fmt(x1, 0) + " m", left + plotW - 36, height - 8);
+      axisLabel(ctx, "距离", left + plotW / 2 - 12, height - 8);
+    }
+
+    // 第 3 步：RD
+    function drawRd(body) {
+      const canvas = document.querySelector("#rd");
+      const { ctx, width, height } = prep(canvas, 300);
+      const left = 56, right = 16, top = 14, bottom = 30;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const ranges = body.range_m_axis;
+      const velocities = body.velocity_m_s;
+      const nR = ranges.length;
+      const nV = velocities.length;
+      const image = ctx.createImageData(nV, nR);
+      const pixels = image.data;
+      for (let ri = 0; ri < nR; ri += 1) {
+        const row = body.rd_db[ri];
+        const y = nR - 1 - ri;
+        for (let vi = 0; vi < nV; vi += 1) {
+          const level = Math.min(0, Math.max(-40, row[vi]));
+          const mix = (level + 40) / 40;
+          const offset = (y * nV + vi) * 4;
+          pixels[offset] = 243 + (154 - 243) * mix;
+          pixels[offset + 1] = 239 + (52 - 239) * mix;
+          pixels[offset + 2] = 232 + (18 - 232) * mix;
+          pixels[offset + 3] = 255;
+        }
+      }
+      const stamp = document.createElement("canvas");
+      stamp.width = nV;
+      stamp.height = nR;
+      stamp.getContext("2d").putImageData(image, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(stamp, left, top, plotW, plotH);
+      ctx.strokeStyle = "#b8b0a2";
+      ctx.strokeRect(left, top, plotW, plotH);
+
+      const cellW = plotW / nV;
+      const cellH = plotH / nR;
+      const cx = left + (body.cut_doppler_index + 0.5) * cellW;
+      const cy = top + plotH - (body.cut_range_index + 0.5) * cellH;
+      ctx.strokeStyle = OK;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(cx - 10, cy);
+      ctx.lineTo(cx + 10, cy);
+      ctx.moveTo(cx, cy - 10);
+      ctx.lineTo(cx, cy + 10);
+      ctx.stroke();
+      ctx.lineWidth = 1;
+
+      axisLabel(ctx, fmt(velocities[0], 0), left, height - 10);
+      axisLabel(ctx, fmt(velocities[nV - 1], 0), left + plotW - 24, height - 10);
+      axisLabel(ctx, "速度 m/s", left + plotW / 2 - 22, height - 10);
+      axisLabel(ctx, fmt(ranges[0], 0) + " m", left - 6, top + plotH, "right");
+      axisLabel(ctx, fmt(ranges[nR - 1], 0) + " m", left - 6, top + 10, "right");
+    }
+
+    // 第 4 步：CFAR 切片
+    function drawCfar(body) {
+      const canvas = document.querySelector("#cfar");
+      const { ctx, width, height } = prep(canvas, 220);
+      const left = 52, right = 14, top = 16, bottom = 28;
+      const plotW = width - left - right;
+      const plotH = height - top - bottom;
+      const ranges = body.range_m_axis;
+      const db = body.slice_db;
+      const n = ranges.length;
+      if (!n) return;
+      const x0 = ranges[0], x1 = ranges[n - 1];
+      const floorDb = -40;
+      const xOf = (r) => left + ((r - x0) / Math.max(x1 - x0, 1)) * plotW;
+      const yOf = (v) => top + ((0 - Math.max(v, floorDb)) / -floorDb) * plotH;
+
+      ctx.strokeStyle = GRID;
+      for (const level of [0, -20, -40]) {
+        const y = yOf(level);
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + plotW, y);
+        ctx.stroke();
+        axisLabel(ctx, level + " dB", left - 6, y + 4, "right");
+      }
+
+      // 待检格
+      const cutRange = ranges[body.cut_range_index];
+      const cutX = xOf(cutRange);
+      const halfCell = Math.max(4, (plotW / n) / 2);
+      ctx.fillStyle = "rgba(29, 78, 137, 0.10)";
+      ctx.fillRect(cutX - halfCell, top, halfCell * 2, plotH);
+
+      // 噪声底 / 门限
+      function levelLine(value, color, dash, text) {
+        const y = yOf(value);
+        ctx.setLineDash(dash);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(left + plotW, y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = color;
+        ctx.fillText(text, left + 4, y - 4);
+      }
+      levelLine(body.noise_db, "#8c8478", [2, 4], "噪声底 " + fmt(body.noise_db, 1) + " dB");
+      levelLine(body.threshold_db, ACCENT, [6, 4], "门限 " + fmt(body.threshold_db, 1) + " dB");
+
+      // 曲线
+      ctx.beginPath();
+      db.forEach((value, i) => {
+        const x = xOf(ranges[i]);
+        const y = yOf(value);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = "#1c1915";
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+
+      const peakX = xOf(ranges[body.cut_range_index]);
+      const peakY = yOf(db[body.cut_range_index]);
+      ctx.fillStyle = body.detected ? OK : ACCENT;
+      ctx.beginPath();
+      ctx.arc(peakX, peakY, 4, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = GRID;
+      ctx.beginPath();
+      ctx.moveTo(left, top + plotH);
+      ctx.lineTo(left + plotW, top + plotH);
+      ctx.stroke();
+      axisLabel(ctx, fmt(x0, 0) + " m", left, height - 8);
+      axisLabel(ctx, fmt(x1, 0) + " m", left + plotW - 36, height - 8);
+      axisLabel(ctx, "距离", left + plotW / 2 - 12, height - 8);
+    }
+
+    let debounce = null;
+    function schedule() {
+      showLabels();
+      if (debounce) clearTimeout(debounce);
+      debounce = setTimeout(() => { debounce = null; load(); }, 80);
+    }
+    ids.forEach((id) => el[id].addEventListener("input", schedule));
+    load();
+  </script>
+</body>
+</html>
